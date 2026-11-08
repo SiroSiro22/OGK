@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Tổng quan phụ huynh — OGK{% endblock %}
+{% block content %}
+<section class="hero compact">
+  <div>
+    <span class="eyebrow">Góc nhìn phụ huynh</span>
+    <h1>Tổng quan — {{ child.name }}</h1>
+    <p>{{ child.age }} tuổi · {{ device.name }} ·
+      <span class="status-dot {{ 'online' if device.online else '' }}"></span>
+      {{ 'đang online' if device.online else 'chưa kết nối Agent' }}
+    </p>
+  </div>
+  <a class="button secondary" href="/child-view/{{ child.id }}">Mở giao diện của trẻ</a>
+</section>
+
+<section class="stats-grid" aria-label="Tóm tắt hôm nay">
+  <article class="stat-card accent-green">
+    <span>Thời gian đã dùng</span><strong>{{ used_minutes }} phút</strong>
+    <small>Giới hạn cơ bản {{ policy.daily_limit_minutes }} phút</small>
+  </article>
+  <article class="stat-card accent-gold">
+    <span>Thời gian còn lại</span><strong>{{ remaining_minutes }} phút</strong>
+    <small>{% if policy.extra_minutes_today %}+{{ policy.extra_minutes_today }} phút được duyệt hôm nay{% else %}Chưa có thời gian cộng thêm{% endif %}</small>
+  </article>
+  <article class="stat-card accent-purple">
+    <span>Yêu cầu đang chờ</span><strong>{{ requests | selectattr('status', 'equalto', 'pending') | list | length }}</strong>
+    <small>Mọi quyết định đều được ghi audit</small>
+  </article>
+</section>
+
+<section class="content-grid two-thirds">
+  <article class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">7 ngày gần nhất</span><h2>Thời gian dùng máy</h2></div></div>
+    <div class="bar-chart" aria-label="Biểu đồ thời gian dùng máy theo ngày">
+      {% for value in usage_by_day %}
+      <div class="bar-column">
+        <span class="bar-value">{{ value }}p</span>
+        <div class="bar-track"><div class="bar-fill" style="height: {{ (value / max_usage * 100) | round }}%"></div></div>
+        <small>{{ day_labels[loop.index0] }}</small>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">Thiết bị</span><h2>Trạng thái Agent</h2></div></div>
+    <dl class="detail-list">
+      <div><dt>Mã thiết bị</dt><dd>{{ device.id }}</dd></div>
+      <div><dt>Lần cuối</dt><dd>{{ device.last_seen_at.strftime('%d/%m %H:%M') if device.last_seen_at else 'Chưa có' }}</dd></div>
+      <div><dt>Chế độ</dt><dd>Minh bạch, không chụp màn hình</dd></div>
+    </dl>
+  </article>
+</section>
+
+<section class="content-grid equal">
+  <article class="panel" id="policy-panel">
+    <div class="panel-heading"><div><span class="eyebrow">Chính sách</span><h2>Ứng dụng và khung giờ</h2></div></div>
+    <form id="policy-form" data-child-id="{{ child.id }}">
+      <div class="form-row">
+        <label>Giới hạn ngày (phút)<input name="daily_limit_minutes" type="number" min="15" max="1440" value="{{ policy.daily_limit_minutes }}" required></label>
+        <label>Cảnh báo trước (phút)<input name="warning_minutes" type="number" min="1" max="120" value="{{ policy.warning_minutes }}" required></label>
+      </div>
+      <div class="form-row">
+        <label>Được dùng từ<input name="allowed_start" type="time" value="{{ policy.allowed_start }}" required></label>
+        <label>Đến<input name="allowed_end" type="time" value="{{ policy.allowed_end }}" required></label>
+      </div>
+      <label>Ứng dụng bị giới hạn <small>Mỗi dòng một process name</small>
+        <textarea name="blocked_apps" rows="3">{{ policy.blocked_apps | join('\n') }}</textarea>
+      </label>
+      <label>Tên miền bị giới hạn <small>Chỉ hostname, không nhập URL đầy đủ</small>
+        <textarea name="blocked_domains" rows="3">{{ policy.blocked_domains | join('\n') }}</textarea>
+      </label>
+      <label>Tên miền luôn được phép
+        <textarea name="safe_domains" rows="3">{{ policy.safe_domains | join('\n') }}</textarea>
+      </label>
+      <button class="button primary" type="submit">Lưu chính sách</button>
+      <p class="form-status" id="policy-status"></p>
+    </form>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">Đối thoại</span><h2>Yêu cầu từ trẻ</h2></div></div>
+    <div class="request-list">
+      {% for item in requests %}
+      <section class="request-card" data-request-id="{{ item.id }}">
+        <div class="request-title">
+          <strong>{{ 'Xin thêm ' ~ item.requested_minutes ~ ' phút' if item.kind == 'extra_time' else 'Báo chặn nhầm: ' ~ item.subject }}</strong>
+          <span class="pill {{ item.status }}">{{ {'pending':'Đang chờ','approved':'Đã duyệt','denied':'Từ chối'}[item.status] }}</span>
+        </div>
+        <p>{{ item.reason }}</p>
+        {% if item.parent_response %}<small>Phản hồi: {{ item.parent_response }}</small>{% endif %}
+        {% if item.status == 'pending' %}
+        <div class="decision-row">
+          <input class="response-input" placeholder="Phản hồi ngắn (không bắt buộc)">
+          <button class="button small approve" data-decision="approved">Duyệt</button>
+          <button class="button small deny" data-decision="denied">Từ chối</button>
+        </div>
+        {% endif %}
+      </section>
+      {% else %}<p class="empty">Chưa có yêu cầu.</p>{% endfor %}
+    </div>
+  </article>
+</section>
+
+<section class="content-grid equal">
+  <article class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">Dữ liệu tối thiểu</span><h2>Sự kiện gần đây</h2></div></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Thời điểm</th><th>Loại</th><th>Đối tượng</th><th>Thời lượng</th></tr></thead>
+      <tbody>{% for event in events %}<tr><td>{{ event.occurred_at.strftime('%d/%m %H:%M') }}</td><td>{{ event.event_type }}</td><td>{{ event.subject }}</td><td>{{ (event.duration_sec / 60) | round }}p</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </article>
+  <article class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">Minh bạch hai chiều</span><h2>Nhật ký thay đổi</h2></div></div>
+    <ol class="audit-list">
+      {% for audit in audits %}<li><strong>{{ audit.action }}</strong><span>{{ audit.actor }} · {{ audit.created_at.strftime('%d/%m %H:%M') }}</span></li>{% endfor %}
+    </ol>
+  </article>
+</section>
+{% endblock %}
+

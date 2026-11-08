@@ -1,0 +1,102 @@
+const toast = (message, isError = false) => {
+  const node = document.getElementById("toast");
+  if (!node) return;
+  node.textContent = message;
+  node.className = `toast show ${isError ? "error" : ""}`;
+  setTimeout(() => { node.className = "toast"; }, 3000);
+};
+
+const lines = (value) => value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+
+const policyForm = document.getElementById("policy-form");
+if (policyForm) {
+  policyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = new FormData(policyForm);
+    const payload = {
+      daily_limit_minutes: Number(form.get("daily_limit_minutes")),
+      warning_minutes: Number(form.get("warning_minutes")),
+      allowed_start: form.get("allowed_start"),
+      allowed_end: form.get("allowed_end"),
+      blocked_apps: lines(form.get("blocked_apps")),
+      blocked_domains: lines(form.get("blocked_domains")),
+      safe_domains: lines(form.get("safe_domains")),
+    };
+    const statusNode = document.getElementById("policy-status");
+    statusNode.textContent = "Đang lưu…";
+    try {
+      const response = await fetch(`/api/children/${policyForm.dataset.childId}/policy`, {
+        method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail?.[0]?.msg || data.detail || "Không thể lưu");
+      statusNode.textContent = "Đã lưu và ghi nhật ký minh bạch.";
+      toast("Đã cập nhật chính sách");
+    } catch (error) {
+      statusNode.textContent = error.message;
+      toast(error.message, true);
+    }
+  });
+}
+
+document.querySelectorAll("[data-decision]").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const card = button.closest("[data-request-id]");
+    const responseText = card.querySelector(".response-input")?.value || "";
+    button.disabled = true;
+    try {
+      const response = await fetch(`/api/requests/${card.dataset.requestId}/decision`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({decision: button.dataset.decision, response: responseText})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Không thể xử lý");
+      toast(button.dataset.decision === "approved" ? "Đã duyệt yêu cầu" : "Đã từ chối yêu cầu");
+      setTimeout(() => location.reload(), 500);
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message, true);
+    }
+  });
+});
+
+const requestKind = document.getElementById("request-kind");
+if (requestKind) {
+  requestKind.addEventListener("change", () => {
+    const wrongBlock = requestKind.value === "wrong_block";
+    document.getElementById("minutes-field").hidden = wrongBlock;
+    document.getElementById("subject-field").hidden = !wrongBlock;
+  });
+}
+
+const childForm = document.getElementById("child-request-form");
+if (childForm) {
+  childForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = new FormData(childForm);
+    const kind = form.get("kind");
+    const payload = {
+      kind,
+      requested_minutes: kind === "extra_time" ? Number(form.get("requested_minutes")) : 0,
+      subject: kind === "wrong_block" ? form.get("subject") : "",
+      reason: form.get("reason"),
+    };
+    const statusNode = document.getElementById("request-status");
+    statusNode.textContent = "Đang gửi…";
+    try {
+      const response = await fetch(`/api/children/${childForm.dataset.childId}/requests`, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail?.[0]?.msg || data.detail || "Không thể gửi");
+      statusNode.textContent = "Đã gửi. Phụ huynh sẽ nhìn thấy yêu cầu này.";
+      toast("Đã gửi yêu cầu");
+      childForm.reset();
+      setTimeout(() => location.reload(), 700);
+    } catch (error) {
+      statusNode.textContent = error.message;
+      toast(error.message, true);
+    }
+  });
+}
+

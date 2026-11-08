@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Góc nhìn của {{ child.name }} — OGK{% endblock %}
+{% block content %}
+<section class="hero child-hero">
+  <div>
+    <span class="eyebrow">Máy của trẻ · Agent công khai</span>
+    <h1>Chào {{ child.name }}, hôm nay con còn <em>{{ remaining_minutes }} phút</em></h1>
+    <p>Đã dùng {{ used_minutes }}/{{ policy.effective_limit_minutes }} phút. Con luôn có thể xem luật và gửi yêu cầu.</p>
+  </div>
+  <a class="button secondary" href="/">Về màn hình phụ huynh</a>
+</section>
+
+<section class="child-grid">
+  <article class="panel time-ring-card">
+    <div class="time-ring"><strong>{{ remaining_minutes }}</strong><span>phút còn lại</span></div>
+    <div><h2>Khung giờ hôm nay</h2><p>{{ policy.allowed_start }}–{{ policy.allowed_end }}</p><p class="muted">Cảnh báo trước {{ policy.warning_minutes }} phút.</p></div>
+  </article>
+  <article class="panel transparency-card">
+    <h2>Agent đang thu thập gì?</h2>
+    <ul class="check-list"><li>Tên ứng dụng</li><li>Thời lượng sử dụng</li><li>Thời điểm</li></ul>
+    <p class="privacy-note">Không chụp màn hình, không đọc phím, tin nhắn, tài liệu hoặc tiêu đề cửa sổ.</p>
+  </article>
+</section>
+
+<section class="content-grid equal">
+  <article class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">Con có tiếng nói</span><h2>Gửi yêu cầu</h2></div></div>
+    <form id="child-request-form" data-child-id="{{ child.id }}">
+      <label>Loại yêu cầu
+        <select name="kind" id="request-kind"><option value="extra_time">Xin thêm giờ</option><option value="wrong_block">Con nghĩ bị chặn nhầm</option></select>
+      </label>
+      <div id="minutes-field"><label>Số phút<input type="number" name="requested_minutes" value="15" min="5" max="180"></label></div>
+      <div id="subject-field" hidden><label>Ứng dụng hoặc tên miền<input name="subject" maxlength="128" placeholder="Ví dụ: scratch.exe"></label></div>
+      <label>Lý do<textarea name="reason" rows="4" required minlength="3" maxlength="500" placeholder="Nói cho phụ huynh biết vì sao con cần yêu cầu này"></textarea></label>
+      <button class="button primary" type="submit">Gửi yêu cầu</button>
+      <p class="form-status" id="request-status"></p>
+    </form>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">Phản hồi</span><h2>Yêu cầu gần đây</h2></div></div>
+    <div class="request-list">
+      {% for item in requests %}
+      <section class="request-card">
+        <div class="request-title"><strong>{{ 'Xin thêm ' ~ item.requested_minutes ~ ' phút' if item.kind == 'extra_time' else item.subject }}</strong><span class="pill {{ item.status }}">{{ {'pending':'Đang chờ','approved':'Đã duyệt','denied':'Từ chối'}[item.status] }}</span></div>
+        <p>{{ item.reason }}</p>
+        {% if item.parent_response %}<small>Phụ huynh trả lời: {{ item.parent_response }}</small>{% endif %}
+      </section>
+      {% else %}<p class="empty">Con chưa gửi yêu cầu nào.</p>{% endfor %}
+    </div>
+  </article>
+</section>
+
+<section class="panel rules-panel">
+  <div class="panel-heading"><div><span class="eyebrow">Luật đang áp dụng</span><h2>Giải thích rõ ràng</h2></div></div>
+  <div class="rules-grid">
+    <div><h3>Ứng dụng bị giới hạn</h3>{% for item in policy.blocked_apps %}<span class="chip">{{ item }}</span>{% else %}<span class="muted">Không có</span>{% endfor %}</div>
+    <div><h3>Tên miền bị giới hạn</h3>{% for item in policy.blocked_domains %}<span class="chip">{{ item }}</span>{% else %}<span class="muted">Không có</span>{% endfor %}</div>
+    <div><h3>Luôn được phép</h3>{% for item in policy.safe_domains %}<span class="chip safe">{{ item }}</span>{% endfor %}</div>
+  </div>
+</section>
+{% endblock %}
+

@@ -1,0 +1,495 @@
+import hashlib
+import hmac
+import json
+import os
+from datetime import timedelta
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .database import make_session_factory
+from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, utc_now
+from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision
+
+
+APP_VERSION = "0.1.0"
+APP_DIR = Path(__file__).resolve().parent
+TEMPLATES = Jinja2Templates(directory=str(APP_DIR / "templates"))
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+def json_list(value: str) -> list[str]:
+    try:
+        result = json.loads(value)
+        return result if isinstance(result, list) else []
+    except (json.JSONDecodeError, TypeError):
+        return []
+
+
+def today_key() -> str:
+    return utc_now().date().isoformat()
+
+
+def extra_minutes(policy: Policy) -> int:
+    return policy.extra_minutes_today if policy.extra_minutes_date == today_key() else 0
+
+
+def policy_payload(policy: Policy) -> dict:
+    return {
+        "id": policy.id,
+        "child_id": policy.child_id,
+        "daily_limit_minutes": policy.daily_limit_minutes,
+        "extra_minutes_today": extra_minutes(policy),
+        "effective_limit_minutes": policy.daily_limit_minutes + extra_minutes(policy),
+        "warning_minutes": policy.warning_minutes,
+        "allowed_start": policy.allowed_start,
+        "allowed_end": policy.allowed_end,
+        "blocked_apps": json_list(policy.blocked_apps_json),
+        "blocked_domains": json_list(policy.blocked_domains_json),
+        "safe_domains": json_list(policy.safe_domains_json),
+        "updated_at": policy.updated_at.isoformat() if policy.updated_at else None,
+    }
+
+
+def request_payload(item: ChildRequest) -> dict:
+    return {
+        "id": item.id,
+        "child_id": item.child_id,
+        "kind": item.kind,
+        "requested_minutes": item.requested_minutes,
+        "subject": item.subject,
+        "reason": item.reason,
+        "status": item.status,
+        "parent_response": item.parent_response,
+        "created_at": item.created_at.isoformat(),
+        "decided_at": item.decided_at.isoformat() if item.decided_at else None,
+    }
+
+
+def write_audit(
+    db: Session,
+    *,
+    actor: str,
+    action: str,
+    entity: str,
+    entity_id: str | int,
+    old_value: dict | None = None,
+    new_value: dict | None = None,
+) -> None:
+    db.add(
+        AuditLog(
+            actor=actor,
+            action=action,
+            entity=entity,
+            entity_id=str(entity_id),
+            old_value_json=json.dumps(old_value or {}, ensure_ascii=False),
+            new_value_json=json.dumps(new_value or {}, ensure_ascii=False),
+        )
+    )
+
+
+def seed_demo(db: Session) -> None:
+    if db.scalar(select(func.count()).select_from(Child)):
+        return
+
+    child = Child(name="Bé An", age=11)
+    db.add(child)
+    db.flush()
+
+    device = Device(
+        id="demo-device-001",
+        child_id=child.id,
+        name="PC-Phòng-học",
+        token_hash=hashlib.sha256(b"demo-device-token").hexdigest(),
+        online=False,
+    )
+    policy = Policy(
+        child_id=child.id,
+        daily_limit_minutes=120,
+        warning_minutes=15,
+        allowed_start="06:00",
+        allowed_end="22:00",
+        blocked_apps_json=json.dumps(["game.exe", "steam.exe"]),
+        blocked_domains_json=json.dumps(["adult.example", "gambling.example"]),
+        safe_domains_json=json.dumps(["school.edu.vn", "tongdai111.vn"]),
+    )
+    db.add_all([device, policy])
+    db.flush()
+
+    now = utc_now()
+    demo_usage = [42, 55, 36, 61, 48, 70, 32]
+    for days_ago, minutes in enumerate(reversed(demo_usage)):
+        db.add(
+            UsageEvent(
+                child_id=child.id,
+                device_id=device.id,
+                occurred_at=now - timedelta(days=days_ago, hours=1),
+                event_type="app_usage",
+                subject="study-browser.exe" if days_ago % 2 else "python.exe",
+                duration_sec=minutes * 60,
+                policy_id=policy.id,
+            )
+        )
+    db.add(
+        ChildRequest(
+            child_id=child.id,
+            kind="extra_time",
+            requested_minutes=30,
+            reason="Con cần hoàn thành bài thuyết trình nhóm.",
+        )
+    )
+    write_audit(
+        db,
+        actor="system",
+        action="seed_demo",
+        entity="child",
+        entity_id=child.id,
+        new_value={"name": child.name, "device": device.name},
+    )
+    db.commit()
+
+
+def create_app(
+    database_url: str | None = None,
+    *,
+    seed: bool = True,
+    loopback_only: bool | None = None,
+) -> FastAPI:
+    app = FastAPI(
+        title="OGK — Người Bạn Đồng Hành",
+        version=APP_VERSION,
+        description="MVP lab minh bạch hỗ trợ quản lý thời gian sử dụng máy tính.",
+    )
+    app.state.SessionLocal = make_session_factory(database_url)
+    app.state.loopback_only = (
+        os.getenv("OGK_LOOPBACK_ONLY", "1") != "0" if loopback_only is None else loopback_only
+    )
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+    with app.state.SessionLocal() as db:
+        if seed:
+            seed_demo(db)
+
+    @app.middleware("http")
+    async def protect_lab_server(request: Request, call_next):
+        host = request.client.host if request.client else ""
+        if app.state.loopback_only and host not in LOOPBACK_HOSTS:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "MVP chỉ chấp nhận kết nối từ máy cục bộ."},
+            )
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    def get_db(request: Request):
+        db = request.app.state.SessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    Db = Annotated[Session, Depends(get_db)]
+
+    def get_child_or_404(db: Session, child_id: int) -> Child:
+        child = db.get(Child, child_id)
+        if not child:
+            raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ trẻ")
+        return child
+
+    def used_today_seconds(db: Session, child_id: int) -> int:
+        start = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+        return int(
+            db.scalar(
+                select(func.coalesce(func.sum(UsageEvent.duration_sec), 0)).where(
+                    UsageEvent.child_id == child_id,
+                    UsageEvent.event_type == "app_usage",
+                    UsageEvent.occurred_at >= start,
+                )
+            )
+            or 0
+        )
+
+    def authenticate_device(db: Session, device_id: str, token: str) -> Device:
+        device = db.get(Device, device_id)
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        if not device or not token or not hmac.compare_digest(device.token_hash, digest):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Thiết bị không hợp lệ")
+        return device
+
+    @app.get("/health")
+    def health() -> dict:
+        return {"status": "ok", "version": APP_VERSION, "scope": "local-lab"}
+
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard(request: Request, db: Db):
+        child = db.scalar(select(Child).order_by(Child.id))
+        if not child:
+            raise HTTPException(status_code=404, detail="Chưa có dữ liệu minh họa")
+        policy = db.scalar(select(Policy).where(Policy.child_id == child.id))
+        device = db.scalar(select(Device).where(Device.child_id == child.id))
+        used_sec = used_today_seconds(db, child.id)
+        requests = list(
+            db.scalars(
+                select(ChildRequest)
+                .where(ChildRequest.child_id == child.id)
+                .order_by(ChildRequest.created_at.desc())
+                .limit(10)
+            )
+        )
+        events = list(
+            db.scalars(
+                select(UsageEvent)
+                .where(UsageEvent.child_id == child.id)
+                .order_by(UsageEvent.occurred_at.desc())
+                .limit(12)
+            )
+        )
+        audits = list(db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(8)))
+        since = utc_now() - timedelta(days=7)
+        week_events = list(
+            db.scalars(
+                select(UsageEvent).where(
+                    UsageEvent.child_id == child.id,
+                    UsageEvent.event_type == "app_usage",
+                    UsageEvent.occurred_at >= since,
+                )
+            )
+        )
+        usage_by_day = [0] * 7
+        labels = []
+        for offset in range(6, -1, -1):
+            labels.append((utc_now().date() - timedelta(days=offset)).strftime("%d/%m"))
+        for event in week_events:
+            age = (utc_now().date() - event.occurred_at.date()).days
+            if 0 <= age <= 6:
+                usage_by_day[6 - age] += round(event.duration_sec / 60)
+        effective = policy.daily_limit_minutes + extra_minutes(policy)
+        remaining = max(0, effective - round(used_sec / 60))
+        return TEMPLATES.TemplateResponse(
+            request=request,
+            name="dashboard.html",
+            context={
+                "child": child,
+                "device": device,
+                "policy": policy_payload(policy),
+                "used_minutes": round(used_sec / 60),
+                "remaining_minutes": remaining,
+                "requests": requests,
+                "events": events,
+                "audits": audits,
+                "usage_by_day": usage_by_day,
+                "day_labels": labels,
+                "max_usage": max(usage_by_day + [1]),
+            },
+        )
+
+    @app.get("/child-view/{child_id}", response_class=HTMLResponse)
+    def child_view(request: Request, child_id: int, db: Db):
+        child = get_child_or_404(db, child_id)
+        policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
+        device = db.scalar(select(Device).where(Device.child_id == child_id))
+        used_minutes = round(used_today_seconds(db, child_id) / 60)
+        effective = policy.daily_limit_minutes + extra_minutes(policy)
+        items = list(
+            db.scalars(
+                select(ChildRequest)
+                .where(ChildRequest.child_id == child_id)
+                .order_by(ChildRequest.created_at.desc())
+                .limit(8)
+            )
+        )
+        return TEMPLATES.TemplateResponse(
+            request=request,
+            name="child.html",
+            context={
+                "child": child,
+                "device": device,
+                "policy": policy_payload(policy),
+                "used_minutes": used_minutes,
+                "remaining_minutes": max(0, effective - used_minutes),
+                "requests": items,
+            },
+        )
+
+    @app.get("/api/children")
+    def list_children(db: Db) -> list[dict]:
+        children = list(db.scalars(select(Child).order_by(Child.id)))
+        return [{"id": c.id, "name": c.name, "age": c.age} for c in children]
+
+    @app.get("/api/children/{child_id}/policy")
+    def get_policy(child_id: int, db: Db) -> dict:
+        get_child_or_404(db, child_id)
+        policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
+        return policy_payload(policy)
+
+    @app.put("/api/children/{child_id}/policy")
+    def update_policy(child_id: int, payload: PolicyUpdate, db: Db) -> dict:
+        get_child_or_404(db, child_id)
+        policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
+        old = policy_payload(policy)
+        policy.daily_limit_minutes = payload.daily_limit_minutes
+        policy.warning_minutes = payload.warning_minutes
+        policy.allowed_start = payload.allowed_start
+        policy.allowed_end = payload.allowed_end
+        policy.blocked_apps_json = json.dumps(payload.blocked_apps, ensure_ascii=False)
+        policy.blocked_domains_json = json.dumps(payload.blocked_domains, ensure_ascii=False)
+        policy.safe_domains_json = json.dumps(payload.safe_domains, ensure_ascii=False)
+        policy.updated_at = utc_now()
+        new = policy_payload(policy)
+        write_audit(
+            db,
+            actor="parent-lab",
+            action="update_policy",
+            entity="policy",
+            entity_id=policy.id,
+            old_value=old,
+            new_value=new,
+        )
+        db.commit()
+        return new
+
+    @app.post("/api/children/{child_id}/requests", status_code=201)
+    def create_request(child_id: int, payload: RequestCreate, db: Db) -> dict:
+        get_child_or_404(db, child_id)
+        item = ChildRequest(
+            child_id=child_id,
+            kind=payload.kind,
+            requested_minutes=payload.requested_minutes,
+            subject=payload.subject.strip().lower()[:128],
+            reason=payload.reason.strip(),
+        )
+        db.add(item)
+        db.flush()
+        write_audit(
+            db,
+            actor=f"child:{child_id}",
+            action="create_request",
+            entity="request",
+            entity_id=item.id,
+            new_value=request_payload(item),
+        )
+        db.commit()
+        return request_payload(item)
+
+    @app.get("/api/requests")
+    def list_requests(db: Db, request_status: str | None = None) -> list[dict]:
+        stmt = select(ChildRequest).order_by(ChildRequest.created_at.desc())
+        if request_status:
+            stmt = stmt.where(ChildRequest.status == request_status)
+        return [request_payload(item) for item in db.scalars(stmt)]
+
+    @app.post("/api/requests/{request_id}/decision")
+    def decide_request(request_id: int, payload: RequestDecision, db: Db) -> dict:
+        item = db.get(ChildRequest, request_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu")
+        if item.status != "pending":
+            raise HTTPException(status_code=409, detail="Yêu cầu đã được xử lý")
+        old = request_payload(item)
+        item.status = payload.decision
+        item.parent_response = payload.response.strip()
+        item.decided_at = utc_now()
+        if item.kind == "extra_time" and payload.decision == "approved":
+            policy = db.scalar(select(Policy).where(Policy.child_id == item.child_id))
+            if policy.extra_minutes_date != today_key():
+                policy.extra_minutes_today = 0
+                policy.extra_minutes_date = today_key()
+            policy.extra_minutes_today += item.requested_minutes
+            policy.updated_at = utc_now()
+        new = request_payload(item)
+        write_audit(
+            db,
+            actor="parent-lab",
+            action=f"request_{payload.decision}",
+            entity="request",
+            entity_id=item.id,
+            old_value=old,
+            new_value=new,
+        )
+        db.commit()
+        return new
+
+    @app.get("/api/audit")
+    def list_audit(db: Db, limit: int = 50) -> list[dict]:
+        limit = min(max(limit, 1), 200)
+        rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit))
+        return [
+            {
+                "id": row.id,
+                "actor": row.actor,
+                "action": row.action,
+                "entity": row.entity,
+                "entity_id": row.entity_id,
+                "old_value": json.loads(row.old_value_json),
+                "new_value": json.loads(row.new_value_json),
+                "created_at": row.created_at.isoformat(),
+            }
+            for row in rows
+        ]
+
+    @app.get("/api/agent/policy")
+    def agent_policy(
+        db: Db,
+        x_device_id: Annotated[str, Header()],
+        x_device_token: Annotated[str, Header()],
+    ) -> dict:
+        device = authenticate_device(db, x_device_id, x_device_token)
+        policy = db.scalar(select(Policy).where(Policy.child_id == device.child_id))
+        used = round(used_today_seconds(db, device.child_id) / 60)
+        result = policy_payload(policy)
+        result["used_minutes_today"] = used
+        result["remaining_minutes"] = max(0, result["effective_limit_minutes"] - used)
+        return result
+
+    @app.post("/api/agent/heartbeat")
+    def agent_heartbeat(
+        payload: Heartbeat,
+        db: Db,
+        x_device_id: Annotated[str, Header()],
+        x_device_token: Annotated[str, Header()],
+    ) -> dict:
+        device = authenticate_device(db, x_device_id, x_device_token)
+        device.online = payload.status == "online"
+        device.last_seen_at = utc_now()
+        db.commit()
+        return {"accepted": True, "server_time": utc_now().isoformat() + "Z"}
+
+    @app.post("/api/agent/events", status_code=202)
+    def agent_event(
+        payload: AgentEvent,
+        db: Db,
+        x_device_id: Annotated[str, Header()],
+        x_device_token: Annotated[str, Header()],
+    ) -> dict:
+        device = authenticate_device(db, x_device_id, x_device_token)
+        policy = db.scalar(select(Policy).where(Policy.child_id == device.child_id))
+        db.add(
+            UsageEvent(
+                child_id=device.child_id,
+                device_id=device.id,
+                occurred_at=(payload.occurred_at.replace(tzinfo=None) if payload.occurred_at else utc_now()),
+                event_type=payload.event_type,
+                subject=payload.subject.strip().lower(),
+                duration_sec=payload.duration_sec,
+                policy_id=policy.id,
+            )
+        )
+        device.last_seen_at = utc_now()
+        device.online = True
+        db.commit()
+        return {"accepted": True}
+
+    return app
+
+
+app = create_app()
+

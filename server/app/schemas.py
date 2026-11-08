@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+
+class PolicyUpdate(BaseModel):
+    daily_limit_minutes: int = Field(ge=15, le=1440)
+    warning_minutes: int = Field(ge=1, le=120)
+    allowed_start: str
+    allowed_end: str
+    blocked_apps: list[str] = Field(default_factory=list, max_length=100)
+    blocked_domains: list[str] = Field(default_factory=list, max_length=300)
+    safe_domains: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("allowed_start", "allowed_end")
+    @classmethod
+    def valid_time(cls, value: str) -> str:
+        if not TIME_PATTERN.match(value):
+            raise ValueError("Thời gian phải theo định dạng HH:MM")
+        return value
+
+    @field_validator("blocked_apps", "blocked_domains", "safe_domains")
+    @classmethod
+    def normalize_items(cls, values: list[str]) -> list[str]:
+        normalized: list[str] = []
+        for value in values:
+            item = value.strip().lower()
+            if item and item not in normalized:
+                normalized.append(item[:128])
+        return normalized
+
+    @model_validator(mode="after")
+    def safe_domains_win(self) -> "PolicyUpdate":
+        self.blocked_domains = [d for d in self.blocked_domains if d not in self.safe_domains]
+        return self
+
+
+class RequestCreate(BaseModel):
+    kind: Literal["extra_time", "wrong_block"]
+    requested_minutes: int = Field(default=0, ge=0, le=180)
+    subject: str = Field(default="", max_length=128)
+    reason: str = Field(min_length=3, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_kind_fields(self) -> "RequestCreate":
+        if self.kind == "extra_time" and self.requested_minutes < 5:
+            raise ValueError("Yêu cầu thêm giờ phải từ 5 phút")
+        if self.kind == "wrong_block" and not self.subject.strip():
+            raise ValueError("Cần nhập ứng dụng hoặc tên miền bị chặn nhầm")
+        return self
+
+
+class RequestDecision(BaseModel):
+    decision: Literal["approved", "denied"]
+    response: str = Field(default="", max_length=500)
+
+
+class AgentEvent(BaseModel):
+    event_type: Literal["app_usage", "policy_notice", "agent_started"]
+    subject: str = Field(min_length=1, max_length=128)
+    duration_sec: int = Field(default=0, ge=0, le=3600)
+    occurred_at: datetime | None = None
+
+
+class Heartbeat(BaseModel):
+    agent_version: str = Field(default="0.1.0", max_length=32)
+    status: Literal["online", "degraded"] = "online"
+
