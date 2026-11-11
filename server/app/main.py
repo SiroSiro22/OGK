@@ -34,7 +34,20 @@ def json_list(value: str) -> list[str]:
 
 
 def today_key() -> str:
-    return utc_now().date().isoformat()
+    return (utc_now() + timedelta(hours=7)).date().isoformat()
+
+
+def weekly_slots(policy):
+    if policy.weekly_slots_json:
+        return json.loads(policy.weekly_slots_json)
+    start = int(policy.allowed_start[:2])*60 + int(policy.allowed_start[3:])
+    end = int(policy.allowed_end[:2])*60 + int(policy.allowed_end[3:])
+    return [[(start <= slot*30 < end) if start <= end else (slot*30 >= start or slot*30 < end) for slot in range(48)] for _ in range(7)]
+
+
+def base_quota(policy):
+    weekend = (utc_now()+timedelta(hours=7)).weekday() >= 5
+    return policy.weekend_limit_minutes if weekend and policy.weekend_limit_minutes is not None else policy.daily_limit_minutes
 
 
 def extra_minutes(policy: Policy) -> int:
@@ -46,8 +59,11 @@ def policy_payload(policy: Policy) -> dict:
         "id": policy.id,
         "child_id": policy.child_id,
         "daily_limit_minutes": policy.daily_limit_minutes,
+        "weekend_limit_minutes": policy.weekend_limit_minutes if policy.weekend_limit_minutes is not None else policy.daily_limit_minutes,
+        "weekly_slots": weekly_slots(policy),
+        "timezone_offset_minutes": 420,
         "extra_minutes_today": extra_minutes(policy),
-        "effective_limit_minutes": policy.daily_limit_minutes + extra_minutes(policy),
+        "effective_limit_minutes": base_quota(policy) + extra_minutes(policy),
         "warning_minutes": policy.warning_minutes,
         "allowed_start": policy.allowed_start,
         "allowed_end": policy.allowed_end,
@@ -218,13 +234,14 @@ def create_app(
         return child
 
     def used_today_seconds(db: Session, child_id: int) -> int:
-        start = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+        start = (utc_now()+timedelta(hours=7)).replace(hour=0, minute=0, second=0, microsecond=0)-timedelta(hours=7)
         return int(
             db.scalar(
                 select(func.coalesce(func.sum(UsageEvent.duration_sec), 0)).where(
                     UsageEvent.child_id == child_id,
                     UsageEvent.event_type == "app_usage",
                     UsageEvent.occurred_at >= start,
+                    UsageEvent.occurred_at < start + timedelta(days=1),
                 )
             )
             or 0
@@ -284,7 +301,7 @@ def create_app(
             age = (utc_now().date() - event.occurred_at.date()).days
             if 0 <= age <= 6:
                 usage_by_day[6 - age] += round(event.duration_sec / 60)
-        effective = policy.daily_limit_minutes + extra_minutes(policy)
+        effective = base_quota(policy) + extra_minutes(policy)
         remaining = max(0, effective - round(used_sec / 60))
         return TEMPLATES.TemplateResponse(
             request=request,
@@ -310,7 +327,7 @@ def create_app(
         policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
         device = db.scalar(select(Device).where(Device.child_id == child_id))
         used_minutes = round(used_today_seconds(db, child_id) / 60)
-        effective = policy.daily_limit_minutes + extra_minutes(policy)
+        effective = base_quota(policy) + extra_minutes(policy)
         items = list(
             db.scalars(
                 select(ChildRequest)
@@ -351,6 +368,10 @@ def create_app(
         policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
         old = policy_payload(policy)
         policy.daily_limit_minutes = payload.daily_limit_minutes
+        if payload.weekend_limit_minutes is not None:
+            policy.weekend_limit_minutes = payload.weekend_limit_minutes
+        if payload.weekly_slots is not None:
+            policy.weekly_slots_json = json.dumps(payload.weekly_slots)
         policy.warning_minutes = payload.warning_minutes
         policy.allowed_start = payload.allowed_start
         policy.allowed_end = payload.allowed_end

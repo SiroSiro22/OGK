@@ -57,9 +57,11 @@
     <div class="panel-heading"><div><span class="eyebrow">Chính sách</span><h2>Ứng dụng và khung giờ</h2></div></div>
     <form id="policy-form" data-child-id="{{ child.id }}">
       <div class="form-row">
-        <label>Giới hạn ngày (phút)<input name="daily_limit_minutes" type="number" min="15" max="1440" value="{{ policy.daily_limit_minutes }}" required></label>
+        <label>Ngày thường (phút)<input name="daily_limit_minutes" type="number" min="15" max="1440" value="{{ policy.daily_limit_minutes }}" required></label>
+        <label>Cuối tuần (phút)<input name="weekend_limit_minutes" type="number" min="15" max="1440" value="{{ policy.weekend_limit_minutes }}" required></label>
         <label>Cảnh báo trước (phút)<input name="warning_minutes" type="number" min="1" max="120" value="{{ policy.warning_minutes }}" required></label>
       </div>
+      <details><summary>Lịch tuần 7 ngày (giờ Việt Nam)</summary><p>Ô được chọn là được phép dùng. Mỗi ô tương ứng 30 phút. Lịch tuần được ưu tiên hơn giờ bắt đầu/kết thúc.</p><button type="button" id="apply-daily-window">Áp giờ từ/đến cho cả tuần</button><div class="table-wrap" style="max-height:360px;overflow:auto"><table><thead><tr><th>Giờ</th>{% for name in ['T2','T3','T4','T5','T6','T7','CN'] %}<th>{{ name }}</th>{% endfor %}</tr></thead><tbody>{% for slot in range(48) %}<tr><th>{{ '%02d:%02d'|format(slot//2, (slot%2)*30) }}</th>{% for day in range(7) %}<td><input type="checkbox" data-day="{{ day }}" data-slot="{{ slot }}" aria-label="Ngày {{ day+1 }} ô {{ slot }}" {% if policy.weekly_slots[day][slot] %}checked{% endif %}></td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
       <div class="form-row">
         <label>Được dùng từ<input name="allowed_start" type="time" value="{{ policy.allowed_start }}" required></label>
         <label>Đến<input name="allowed_end" type="time" value="{{ policy.allowed_end }}" required></label>

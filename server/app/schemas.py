@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
 
 TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
@@ -12,6 +12,15 @@ TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 class PolicyUpdate(BaseModel):
     daily_limit_minutes: int = Field(ge=15, le=1440)
+    weekend_limit_minutes: int | None = Field(default=None, ge=15, le=1440)
+    weekly_slots: list[list[StrictBool]] | None = None
+
+    @field_validator("weekly_slots")
+    @classmethod
+    def valid_slots(cls, value):
+        if value is not None and (len(value) != 7 or any(len(day) != 48 for day in value)):
+            raise ValueError("Lịch phải có 7 ngày, mỗi ngày 48 ô nửa giờ")
+        return value
     warning_minutes: int = Field(ge=1, le=120)
     allowed_start: str
     allowed_end: str

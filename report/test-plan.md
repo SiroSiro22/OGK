@@ -20,6 +20,12 @@ Cần nghiệm thu thực tế: mở parent/child trên hai phiên trình duyệ
 
 ## Checklist thiết bị còn lại
 
+## F1 preview — kết quả bổ sung
+
+22 tests đạt. Test mới: ma trận 7×48 roundtrip và từ chối sai kích thước/giá trị không boolean; quota cuối tuần và ngày UTC+7; bộ đếm monotonic 3600 giây mô phỏng; loại idle/khóa/gián đoạn dài; giữ phần giây lẻ; chạy một lần không tự cộng poll_seconds; DB cũ thêm cột; biên nửa giờ; cảnh báo 10/5/1 không lặp trong phiên.
+
+Cần Windows lab: Win+L, idle 300 giây, sleep/resume, đổi lịch đồng bộ và đo counter một giờ bằng đồng hồ độc lập. Chưa có bằng chứng ±30 giây/giờ trên thiết bị thật. Ân hạn 60 giây, khóa opt-in, cảnh báo qua restart, clock rollback và xác minh policy offline vẫn chưa triển khai trong bản gốc này; F1 chưa được đánh dấu hoàn tất.
+
 1. Sửa policy trên dashboard và tải lại trang.
 2. Gửi yêu cầu từ child view, duyệt ở dashboard.
 3. Chạy Agent `--once`, kiểm tra trạng thái online và event mới.

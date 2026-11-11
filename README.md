@@ -4,6 +4,9 @@ MVP đồ án môn Mạng máy tính: ứng dụng minh bạch hỗ trợ phụ 
 
 ## Chức năng đã có
 
+- Quota riêng ngày thường/cuối tuần; lịch 7×48 ô nửa giờ theo giờ Việt Nam UTC+7, chỉnh trên dashboard và đồng bộ Agent.
+- Agent lấy mẫu active-time mỗi giây bằng monotonic, loại idle từ 300 giây, desktop khóa/không truy cập được và gián đoạn trên 10 giây; cảnh báo 10/5/1 phút một lần mỗi ngày/phiên chạy.
+
 - Đồng bộ offline chống trùng: ghi queue trước khi gửi, giữ mã qua restart, receipt server và từ chối nội dung xung đột.
 - Retention 90 ngày khi khởi động/request đầu ngày UTC; trẻ xem hoạt động và lịch sử đổi luật cùng nguồn dữ liệu phụ huynh.
 
@@ -88,7 +91,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
 
 ## Chạy kiểm thử
 
-Bộ test hiện có 15 trường hợp đạt, gồm mất ACK/gửi lại, nâng cấp cache cũ, timestamp UTC, retention tại biên 90 ngày và các luồng đăng nhập/phân quyền. Khi nâng cấp, khởi động lại cả server và Agent: API sự kiện hiện bắt buộc `idempotency_key`; Agent mới tự bổ sung mã cho cache cũ.
+Bộ test hiện có 22 trường hợp đạt, gồm lịch tuần, quota cuối tuần, biên nửa giờ, active-time mô phỏng một giờ, cảnh báo, mất ACK/gửi lại, nâng cấp cache/DB cũ, timestamp UTC, retention tại biên 90 ngày và đăng nhập/phân quyền. Khi nâng cấp, khởi động lại cả server và Agent: API sự kiện hiện bắt buộc `idempotency_key`; Agent mới tự bổ sung mã cho cache cũ.
+
+F1 hiện vẫn preview: chưa có ân hạn/khóa Windows thật, policy offline đã xác minh hoặc chống rollback qua restart. Mẫu active-time nằm trong RAM tới kỳ gửi (~15 giây), có thể mất phần chưa gửi khi crash; số liệu cần được đo trên Windows lab trước nghiệm thu. Lệnh `run-agent-once.ps1` chỉ đồng bộ, không tự cộng thời gian dùng máy. Khi sửa lịch, dùng nút **Áp giờ từ/đến cho cả tuần** để chuyển khung giờ chung thành ma trận; sau đó có thể sửa từng ô. Lịch tuần được lưu có ưu tiên cao hơn khung giờ chung. DB cũ được thêm cột, giữ dữ liệu hiện có.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1

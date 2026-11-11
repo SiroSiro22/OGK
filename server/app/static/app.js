@@ -12,10 +12,17 @@ const lines = (value) => value.split(/\r?\n/).map(v => v.trim()).filter(Boolean)
 
 const policyForm = document.getElementById("policy-form");
 if (policyForm) {
+  document.querySelector('#apply-daily-window').addEventListener('click',()=>{
+    const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
+    const start=minutes(policyForm.elements.allowed_start.value),end=minutes(policyForm.elements.allowed_end.value);
+    policyForm.querySelectorAll('[data-day][data-slot]').forEach(box=>{const value=Number(box.dataset.slot)*30;box.checked=start<=end?start<=value&&value<end:value>=start||value<end;});
+  });
   policyForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = new FormData(policyForm);
     const payload = {
+      weekend_limit_minutes: Number(form.get('weekend_limit_minutes')),
+      weekly_slots: Array.from({length:7},(_,day)=>Array.from({length:48},(_,slot)=>policyForm.querySelector(`[data-day="${day}"][data-slot="${slot}"]`).checked)),
       daily_limit_minutes: Number(form.get("daily_limit_minutes")),
       warning_minutes: Number(form.get("warning_minutes")),
       allowed_start: form.get("allowed_start"),

@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -22,6 +22,7 @@ except ImportError:  # pragma: no cover - handled by the startup message
     psutil = None
 
 from . import __version__
+from .active_time import ActiveCounter, active_session, schedule_allows
 
 
 StatusCallback = Callable[[str, dict | None], None]
@@ -139,6 +140,8 @@ class TransparentAgent:
         self.callback = callback or (lambda message, policy=None: print(message, flush=True))
         self.policy: dict = {}
         self.last_subject: str | None = None
+        self.counter = ActiveCounter()
+        self.warning_markers = set()
 
     def notify(self, message: str) -> None:
         self.callback(message, self.policy or None)
@@ -168,14 +171,17 @@ class TransparentAgent:
 
     def refresh(self) -> None:
         self.client.heartbeat()
-        self.policy = self.client.policy()
         self.flush_queue()
+        self.policy = self.client.policy()
 
     def check_policy_notice(self, process_name: str) -> None:
         blocked = set(self.policy.get("blocked_apps", []))
         out_of_time = self.policy.get("remaining_minutes", 1) <= 0
-        if process_name in blocked or out_of_time:
-            reason = "ứng dụng nằm trong danh sách giới hạn" if process_name in blocked else "đã hết thời gian hôm nay"
+        local = datetime.now(timezone.utc).astimezone(timezone(timedelta(minutes=420)))
+        slots = self.policy.get('weekly_slots')
+        outside = bool(slots and not schedule_allows(slots,local))
+        if process_name in blocked or out_of_time or outside:
+            reason = "ứng dụng nằm trong danh sách giới hạn" if process_name in blocked else ("ngoài lịch tuần" if outside else "đã hết thời gian hôm nay")
             marker = f"{process_name}:{reason}"
             if marker != self.last_subject:
                 self.notify(f"CẢNH BÁO MINH BẠCH: {process_name} — {reason}. Agent lab không tự đóng ứng dụng.")
@@ -183,22 +189,28 @@ class TransparentAgent:
                 self.last_subject = marker
         else:
             self.last_subject = None
+        remaining=self.policy.get('remaining_minutes',1440)
+        for threshold in (10,5,1):
+            marker=(local.date().isoformat(),threshold)
+            if 0 < remaining <= threshold and marker not in self.warning_markers:
+                self.warning_markers.add(marker)
+                self.notify(f"Còn không quá {threshold} phút sử dụng hôm nay.")
 
     def run_once(self) -> None:
         try:
             self.refresh()
             process_name = foreground_process_name()
-            if process_name:
-                self.send_event("app_usage", process_name, self.config.poll_seconds)
-                self.check_policy_notice(process_name)
+            for subject, seconds in self.counter.drain():
+                self.send_event('app_usage',subject,seconds)
             self.notify(
                 f"Đã kết nối. Còn {self.policy.get('remaining_minutes', '?')} phút; "
                 f"cache chờ gửi: {self.queue.count()} sự kiện."
             )
-        except (OSError, urllib.error.URLError, urllib.error.HTTPError) as exc:
-            process_name = foreground_process_name()
             if process_name:
-                self.send_event("app_usage", process_name, self.config.poll_seconds)
+                self.check_policy_notice(process_name)
+        except (OSError, urllib.error.URLError, urllib.error.HTTPError) as exc:
+            for subject, seconds in self.counter.drain():
+                self.send_event('app_usage',subject,seconds)
             self.notify(f"Server chưa sẵn sàng; đang dùng cache offline ({type(exc).__name__}).")
 
     def run_forever(self, stop_event: threading.Event | None = None) -> None:
@@ -210,9 +222,16 @@ class TransparentAgent:
             "không đọc phím, tiêu đề cửa sổ hoặc chụp màn hình."
         )
         self.send_event("agent_started", f"ogk-agent/{__version__}")
+        next_sync=0.0
         while not stop.is_set():
-            self.run_once()
-            stop.wait(self.config.poll_seconds)
+            now=time.monotonic()
+            self.counter.sample(now,active_session(),foreground_process_name())
+            if now >= next_sync:
+                self.run_once()
+                next_sync=time.monotonic()+self.config.poll_seconds
+            stop.wait(1)
+        for subject, seconds in self.counter.drain():
+            self.send_event('app_usage',subject,seconds)
 
 
 def main() -> int:

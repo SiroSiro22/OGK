@@ -68,6 +68,8 @@ class Policy(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), unique=True, index=True)
     daily_limit_minutes: Mapped[int] = mapped_column(Integer, default=120)
+    weekend_limit_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    weekly_slots_json: Mapped[str] = mapped_column(Text, default="")
     warning_minutes: Mapped[int] = mapped_column(Integer, default=15)
     allowed_start: Mapped[str] = mapped_column(String(5), default="06:00")
     allowed_end: Mapped[str] = mapped_column(String(5), default="22:00")
