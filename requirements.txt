@@ -6,4 +6,5 @@ httpx==0.28.1
 anyio==4.7.0
 pytest==8.3.4
 psutil==6.1.1
+dnslib==0.9.26
 

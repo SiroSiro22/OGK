@@ -19,7 +19,7 @@ MVP đồ án môn Mạng máy tính: ứng dụng minh bạch hỗ trợ phụ 
 - Agent Windows foreground: chỉ lấy process name của cửa sổ foreground, cache offline bằng SQLite và đồng bộ lại khi server hoạt động.
 - Bộ test tự động cho các luồng quan trọng.
 
-Mặc định Agent chỉ cảnh báo. Có thể bật khóa phiên Windows bằng cờ opt-in trên máy lab; Agent không đóng tiến trình hay sửa DNS. Giao diện Agent phải đang hoạt động mới được phép khóa.
+Mặc định Agent chỉ cảnh báo. Khóa Windows, đóng ứng dụng theo hash và DNS proxy có cờ opt-in riêng. Agent không tự sửa DNS adapter. Giao diện Agent phải đang hoạt động mới áp hạn chế.
 
 ## Yêu cầu
 
@@ -91,11 +91,34 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
 
 ## Chạy kiểm thử
 
-Bộ test hiện có 30 trường hợp đạt, gồm policy HMAC/version/cache/hết hạn, grace/rollback/restart, khóa adapter giả, pairing một lần/hết hạn/revoke, báo cáo chung, lịch tuần, active-time, đồng bộ offline, retention và phân quyền. Khi nâng cấp, khởi động lại cả server và Agent; DB được thêm cột/bảng và cache cũ được nâng cấp.
+Bộ test hiện có 48 trường hợp đạt, gồm DNS/SafeSearch UDP/TCP, SHA-256 app policy, policy HMAC/version/cache/hết hạn, grace/rollback/restart, khóa adapter giả, pairing một lần/hết hạn/revoke, báo cáo chung, lịch tuần, active-time, đồng bộ offline, retention và phân quyền. Khi nâng cấp, khởi động lại cả server và Agent; DB được thêm cột/bảng và cache cũ được nâng cấp.
 
 F1 có grace 60 giây, counter/grace lưu SQLite qua restart, đồng hồ monotonic và phát hiện rollback không cấp lại quota. Policy có version/HMAC gắn với token thiết bị. Cache đã xác minh dùng tối đa 72 giờ trong cùng phiên boot Windows; cache hết hạn/sai chữ ký hoặc reboot offline thì fail-open. Policy poll mặc định 15 giây; network chạy riêng để bộ đếm không đợi mạng. Khóa chỉ bật bằng lệnh dưới và chỉ khi UI còn heartbeat trong 5 giây. Chưa nghiệm thu khóa/độ chính xác trên Windows thật.
 
 Mẫu active-time chưa gửi có thể mất tối đa khoảng một kỳ poll khi crash, dù tổng quota cục bộ được lưu mỗi tick. Lệnh `run-agent-once.ps1` chỉ đồng bộ. Lịch 7×48 có ưu tiên cao hơn khung giờ chung; dùng nút **Áp giờ từ/đến cho cả tuần** trước khi chỉnh từng ô. Ngày quota và báo cáo chung dùng UTC+7.
+
+## DNS/SafeSearch lab (F2)
+
+Cài dependency mới rồi khởi động lại server/Agent:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+```
+
+Dashboard có SafeSearch và sáu nhóm miền. Thứ tự: allowlist vĩnh viễn/miền an toàn → luật chặn tường minh → nhóm miền → unclassified. Luật áp cho miền và subdomain đúng ranh giới (`school.example` không khớp `fakeschool.example`). Miền allowlist trường học phải do nhóm lab cấu hình. Cache hết hạn hoặc UI mất heartbeat thì proxy bỏ hạn chế và chuyển tiếp.
+
+Proxy mặc định tắt. Muốn thử trên máy/VM lab được phép, chỉ định địa chỉ IPv4 DNS upstream của lab; không dùng `127.0.0.1` làm upstream vì gây vòng lặp:
+
+```powershell
+# Thay 192.0.2.53 bằng DNS upstream thật được nhóm lab cho phép.
+powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -EnableDnsProxy -DnsUpstream 192.0.2.53
+```
+
+Ví dụ `192.0.2.53` là địa chỉ tài liệu, không phải resolver dùng được. Proxy nghe UDP/TCP `127.0.0.1:53`; có thể đổi cổng bằng `-DnsPort 1053` cho công cụ test hỗ trợ cổng tùy chọn. Code không tự đổi DNS adapter hoặc firewall. Trước khi operator đổi adapter trong VM lab, ghi cấu hình cũ, giữ cửa sổ Agent mở; hoàn nguyên DNS trước khi đóng Agent, nếu không adapter còn trỏ proxy đã dừng sẽ mất phân giải tên.
+
+SafeSearch hiện ánh xạ `www.google.com` tới `forcesafesearch.google.com`; `www.youtube.com`, `m.youtube.com`, `youtubei.googleapis.com`, `youtube.googleapis.com` tới `restrictmoderate.youtube.com`. Chưa bao phủ mọi miền Google theo quốc gia, trình duyệt DoH/DoT/VPN hoặc DNSSEC client validation. Không tuyên bố lọc được truy vấn không đi qua proxy. Tham chiếu [Google SafeSearch](https://support.google.com/websearch/answer/186669) và [YouTube DNS restrictions](https://knowledge.workspace.google.com/admin/youtube/control-youtube-content-available-to-users).
+
+48 tests đạt: có UDP/TCP loopback với upstream giả, 50/20 miền tổng hợp, SafeSearch CNAME, fail-open, timeout, allowlist và báo cáo DNS. 200 dòng `.example` là fixture, không phải bộ phân loại website thật. Vẫn cần kiểm tra browser/adapter/hoàn nguyên trên Windows lab.
 
 ## Luật ứng dụng SHA-256 (F2)
 
@@ -172,7 +195,7 @@ Production không được dùng token demo. Enrollment lab/thu hồi đã có; 
 
 - Không dùng với trẻ hoặc thiết bị của người khác khi chưa có đồng thuận.
 - Không thu URL đầy đủ, tiêu đề cửa sổ, nội dung gõ phím, tin nhắn, tài liệu hoặc ảnh màn hình.
-- Chưa có TLS, đăng nhập production, DNS proxy, Windows Service, credential rotation và xóa cache offline từ xa.
+- Chưa có TLS, đăng nhập production, Windows Service, credential rotation định kỳ và xóa cache offline từ xa. DNS proxy chỉ ở mức lab, không chống DoH/DoT/VPN.
 - Bản lab chỉ chạy trên loopback; không dùng như hệ thống thực tế.
 - File `shared/domain_categories.csv` chỉ chứa hostname `.example` giả lập.
 

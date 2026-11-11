@@ -20,6 +20,10 @@ if(sharedReport){(async()=>{try{
   document.querySelector('#report-status').textContent=`Tổng: ${Math.floor(data.total_seconds/60)} phút`;
   for(const day of data.days){const row=document.createElement('tr');for(const value of [day.date,Math.floor(day.duration_sec/60)]){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}document.querySelector('#report-days').append(row);}
   for(const app of data.top_apps){const row=document.createElement('li');row.textContent=`${app.name}: ${Math.floor(app.duration_sec/60)} phút`;document.querySelector('#report-apps').append(row);}
+  const heading=document.createElement('h3');heading.textContent='10 miền được ghi nhận nhiều nhất';sharedReport.append(heading);
+  const domainList=document.createElement('ul');sharedReport.append(domainList);
+  for(const domain of data.top_domains||[]){const row=document.createElement('li');row.textContent=`${domain.name}: ${domain.observations} lượt ghi nhận`;domainList.append(row);}
+  const summary=document.createElement('p');summary.textContent=`${data.blocked_observations||0} lượt hạn chế được ghi nhận. DNS lấy mẫu tối đa một lượt/miền/loại/phút.`;sharedReport.append(summary);
 }catch(error){document.querySelector('#report-status').textContent=error.message;}})();}
 
 const policyForm = document.getElementById("policy-form");
@@ -47,6 +51,8 @@ if (policyForm) {
     const form = new FormData(policyForm);
     const payload = {
       application_rules:Array.from(rulesNode.querySelectorAll('.app-rule'),row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-field]'),input=>[input.dataset.field,input.value]))),
+      safe_search:form.has('safe_search'),
+      category_actions:Object.fromEntries(Array.from(policyForm.querySelectorAll('[data-category]'),input=>[input.dataset.category,input.value])),
       weekend_limit_minutes: Number(form.get('weekend_limit_minutes')),
       weekly_slots: Array.from({length:7},(_,day)=>Array.from({length:48},(_,slot)=>policyForm.querySelector(`[data-day="${day}"][data-slot="${slot}"]`).checked)),
       daily_limit_minutes: Number(form.get("daily_limit_minutes")),

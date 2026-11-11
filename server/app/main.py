@@ -55,6 +55,11 @@ def extra_minutes(policy: Policy) -> int:
     return policy.extra_minutes_today if policy.extra_minutes_date == today_key() else 0
 
 
+def dns_options(policy):
+    stored=json.loads(policy.dns_options_json or '{}')
+    return {'safe_search':stored.get('safe_search',False),'category_actions':{'education':'allow','entertainment':'allow','social':'block','games':'block','age_inappropriate':'block','unclassified':'allow',**stored.get('category_actions',{})}}
+
+
 def policy_payload(policy: Policy) -> dict:
     return {
         "id": policy.id,
@@ -72,6 +77,7 @@ def policy_payload(policy: Policy) -> dict:
         "allowed_end": policy.allowed_end,
         "blocked_apps": json_list(policy.blocked_apps_json),
         'application_rules':json.loads(policy.application_rules_json or '[]'),
+        **dns_options(policy),
         "blocked_domains": json_list(policy.blocked_domains_json),
         "safe_domains": json_list(policy.safe_domains_json),
         "updated_at": policy.updated_at.isoformat() if policy.updated_at else None,
@@ -372,6 +378,10 @@ def create_app(
         policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
         old = policy_payload(policy)
         policy.daily_limit_minutes = payload.daily_limit_minutes
+        options=json.loads(policy.dns_options_json or '{}')
+        if payload.safe_search is not None: options['safe_search']=payload.safe_search
+        if payload.category_actions is not None: options['category_actions']=payload.category_actions
+        policy.dns_options_json=json.dumps(options)
         if payload.application_rules is not None:
             policy.application_rules_json=json.dumps([rule.model_dump() for rule in payload.application_rules])
         policy.version += 1
@@ -543,13 +553,16 @@ def create_app(
         get_child_or_404(db,child_id)
         start=(utc_now()+timedelta(hours=7)).replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(hours=7,days=6)
         end=start+timedelta(days=7)
-        rows=db.scalars(select(UsageEvent).where(UsageEvent.child_id==child_id,UsageEvent.event_type=='app_usage',UsageEvent.occurred_at>=start,UsageEvent.occurred_at<end)).all()
-        daily=[0]*7;apps={}
+        rows=db.scalars(select(UsageEvent).where(UsageEvent.child_id==child_id,UsageEvent.occurred_at>=start,UsageEvent.occurred_at<end)).all()
+        daily=[0]*7;apps={};domains={};blocked=0
         for row in rows:
             index=(row.occurred_at-start).days
-            daily[index]+=row.duration_sec
-            apps[row.subject]=apps.get(row.subject,0)+row.duration_sec
-        return {'timezone':'UTC+07:00','days':[{'date':(start+timedelta(days=i,hours=7)).date().isoformat(),'duration_sec':daily[i]} for i in range(7)],'total_seconds':sum(daily),'top_apps':[{'name':name,'duration_sec':seconds} for name,seconds in sorted(apps.items(),key=lambda item:item[1],reverse=True)[:10]]}
+            if row.event_type=='app_usage':
+                daily[index]+=row.duration_sec
+                apps[row.subject]=apps.get(row.subject,0)+row.duration_sec
+            if row.event_type in ('domain_query','blocked_domain'): domains[row.subject]=domains.get(row.subject,0)+1
+            if row.event_type in ('blocked_app','blocked_domain'): blocked+=1
+        return {'timezone':'UTC+07:00','days':[{'date':(start+timedelta(days=i,hours=7)).date().isoformat(),'duration_sec':daily[i]} for i in range(7)],'total_seconds':sum(daily),'top_apps':[{'name':name,'duration_sec':seconds} for name,seconds in sorted(apps.items(),key=lambda item:item[1],reverse=True)[:10]],'top_domains':[{'name':name,'observations':count} for name,count in sorted(domains.items(),key=lambda item:item[1],reverse=True)[:10]],'blocked_observations':blocked}
 
     @app.post("/api/agent/heartbeat")
     def agent_heartbeat(

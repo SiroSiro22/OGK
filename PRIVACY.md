@@ -35,6 +35,7 @@ Server dọn sự kiện, yêu cầu và audit cũ hơn 90 ngày khi khởi đ�
 - Device token chỉ lưu dưới dạng SHA-256 trong cơ sở dữ liệu demo.
 - Agent cache offline chỉ chứa payload tối thiểu.
 - Giao diện không hiển thị token.
+- DNS proxy chỉ xử lý query trong RAM. Không ghi raw DNS packet hoặc URL. Event DNS rút gọn còn hai nhãn cuối (không phải triển khai Public Suffix List, ví dụ co.uk bị gộp), lấy mẫu tối đa một lượt/miền/loại mỗi phút; đây là lượt ghi nhận, không phải tổng số truy vấn. Event/audit theo retention 90 ngày; trẻ và parent cùng xem báo cáo top miền. DNS log thư viện đã tắt để tránh ghi hostname đầy đủ.
 - F2 tính SHA-256 executable của tiến trình thuộc tài khoản lab được chỉ định. Đường dẫn chỉ xử lý trong RAM cục bộ/cache hash RAM, không đồng bộ. Rule gồm tên dễ hiểu/hash/action/lý do, trẻ có thể xem. Event `blocked_app` chỉ có process name/thời điểm và thời lượng 0, không lưu path; giữ cùng retention 90 ngày.
 - Mã ghép được lưu hash, dùng một lần trong 10 phút; token mới ngẫu nhiên và có thể thu hồi. Credential Agent lab đang lưu SQLite chưa mã hóa, cần DPAPI trước triển khai thật.
 - Cache chứa policy có chữ ký và trạng thái ngày/quota/grace/cảnh báo/đồng hồ cao nhất để không cấp lại quota sau restart/rollback. Không chứa nội dung hay tiêu đề cửa sổ.

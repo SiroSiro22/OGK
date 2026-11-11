@@ -81,6 +81,8 @@
         <textarea name="safe_domains" rows="3">{{ policy.safe_domains | join('\n') }}</textarea>
       </label>
       <button class="button primary" type="submit">Lưu chính sách</button>
+      <label><input type="checkbox" name="safe_search" {% if policy.safe_search %}checked{% endif %}>Bật SafeSearch cho Google/YouTube</label>
+      <details><summary>Chính sách sáu nhóm miền</summary>{% for key,label in [('education','Giáo dục'),('entertainment','Giải trí'),('social','Mạng xã hội'),('games','Trò chơi'),('age_inappropriate','Không phù hợp lứa tuổi'),('unclassified','Chưa phân loại')] %}<label>{{ label }}<select data-category="{{ key }}"><option value="allow" {% if policy.category_actions.get(key,'allow')=='allow' %}selected{% endif %}>Cho phép</option><option value="block" {% if policy.category_actions.get(key)=='block' %}selected{% endif %}>Hạn chế</option></select></label>{% endfor %}</details>
       <p class="form-status" id="policy-status"></p>
     </form>
   </article>

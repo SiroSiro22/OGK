@@ -32,6 +32,9 @@ StatusCallback = Callable[[str, dict | None], None]
 
 @dataclass(frozen=True)
 class AgentConfig:
+    dns_enabled: bool = os.getenv('OGK_ENABLE_DNS_PROXY','0')=='1'
+    dns_upstream: str = os.getenv('OGK_DNS_UPSTREAM','')
+    dns_port: int = int(os.getenv('OGK_DNS_PORT','53'))
     application_enforcement: bool = os.getenv('OGK_ENABLE_APPLICATION_ENFORCEMENT','0')=='1'
     child_windows_user: str = os.getenv('OGK_CHILD_WINDOWS_USER','')
     enforcement_enabled: bool = os.getenv('OGK_ENABLE_WINDOWS_ENFORCEMENT','0') == '1'
@@ -172,6 +175,8 @@ class TransparentAgent:
         self.apps=WindowsApps()
         self.app_controller=ApplicationController()
         self.app_snapshots=[]
+        self.dns_valid=False
+        self.dns_proxy=None
         self.visible=lambda:False
         self.lock_adapter=self.windows_lock
 
@@ -261,6 +266,12 @@ class TransparentAgent:
         if psutil is None:
             raise RuntimeError("Thiếu psutil. Hãy cài requirements.txt trước khi chạy Agent.")
         stop = stop_event or threading.Event()
+        if self.config.dns_enabled:
+            from .dns_proxy import DNSProxy,LabResolver
+            if not self.config.dns_upstream: raise RuntimeError('Set OGK_DNS_UPSTREAM to the approved lab DNS IPv4 address.')
+            self.dns_proxy=DNSProxy(LabResolver(lambda:(self.time_runtime.policy or {},self.dns_valid and self.visible()),self.config.dns_upstream,record=self.queue_app_event,notify=self.notify),port=self.config.dns_port)
+            self.dns_proxy.start()
+            self.notify(f'DNS lab đang nghe 127.0.0.1:{self.config.dns_port}; không tự đổi DNS adapter.')
         self.notify(
             "OGK Agent đang chạy công khai. Chỉ ghi tên tiến trình, thời lượng và thời điểm; "
             "không đọc phím, tiêu đề cửa sổ hoặc chụp màn hình."
@@ -276,6 +287,7 @@ class TransparentAgent:
             self.counter.sample(now,active_session(),foreground_process_name())
             active_delta=max(0,sum(self.counter.pending.values())-before)
             decision=self.time_runtime.tick(time.time(),now,active_delta)
+            self.dns_valid=decision['valid']
             rules=(self.time_runtime.policy or {}).get('application_rules',[])
             if decision['valid'] and self.visible() and rules and now>=next_app_scan and (app_thread is None or not app_thread.is_alive()):
                 app_thread=threading.Thread(target=self.scan_apps,daemon=True);app_thread.start();next_app_scan=now+2
@@ -303,6 +315,8 @@ class TransparentAgent:
             stop.wait(1)
         for subject, seconds in self.counter.drain():
             self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':'app_usage','subject':subject,'duration_sec':seconds,'occurred_at':datetime.now(timezone.utc).isoformat()})
+        self.dns_valid=False
+        if self.dns_proxy: self.dns_proxy.stop()
 
 
 def main() -> int:

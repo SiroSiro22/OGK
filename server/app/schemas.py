@@ -29,6 +29,15 @@ class ApplicationRule(BaseModel):
 
 
 class PolicyUpdate(BaseModel):
+    safe_search: StrictBool | None = None
+    category_actions: dict[str,Literal['allow','block']] | None = None
+
+    @field_validator('category_actions')
+    @classmethod
+    def known_categories(cls,value):
+        if value is not None and set(value)-{'education','entertainment','social','games','age_inappropriate','unclassified'}:
+            raise ValueError('Nhóm miền không hợp lệ')
+        return value
     application_rules: list[ApplicationRule] | None = Field(default=None,max_length=100)
     daily_limit_minutes: int = Field(ge=15, le=1440)
     weekend_limit_minutes: int | None = Field(default=None, ge=15, le=1440)
@@ -56,12 +65,17 @@ class PolicyUpdate(BaseModel):
 
     @field_validator("blocked_apps", "blocked_domains", "safe_domains")
     @classmethod
-    def normalize_items(cls, values: list[str]) -> list[str]:
+    def normalize_items(cls, values: list[str], info) -> list[str]:
         normalized: list[str] = []
         for value in values:
             item = value.strip().lower()
+            if info.field_name != 'blocked_apps' and item:
+                try: item=item.rstrip('.').encode('idna').decode('ascii')
+                except UnicodeError: raise ValueError('Hostname không hợp lệ')
+                if len(item)>253 or '.' not in item or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',label) for label in item.split('.')):
+                    raise ValueError('Chỉ nhập hostname, không nhập URL/path/wildcard')
             if item and item not in normalized:
-                normalized.append(item[:128])
+                normalized.append(item[:128] if info.field_name=='blocked_apps' else item)
         return normalized
 
     @model_validator(mode="after")
@@ -92,7 +106,7 @@ class RequestDecision(BaseModel):
 
 class AgentEvent(BaseModel):
     idempotency_key: str = Field(min_length=16, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
-    event_type: Literal["app_usage", "policy_notice", "agent_started", "blocked_app"]
+    event_type: Literal["app_usage", "policy_notice", "agent_started", "blocked_app", "domain_query", "blocked_domain"]
     subject: str = Field(min_length=1, max_length=128)
     duration_sec: int = Field(default=0, ge=0, le=3600)
     occurred_at: datetime | None = None
@@ -101,6 +115,8 @@ class AgentEvent(BaseModel):
     def minimal_app_subject(self):
         if self.event_type in ('app_usage','blocked_app') and any(character in self.subject for character in ('/','\\',':','\n','\r')):
             raise ValueError('Sự kiện ứng dụng chỉ nhận tên file, không nhận đường dẫn hoặc nội dung')
+        if self.event_type in ('domain_query','blocked_domain') and not re.fullmatch(r'[a-z0-9-]+\.[a-z0-9-]+',self.subject):
+            raise ValueError('Sự kiện DNS chỉ nhận miền rút gọn hai nhãn')
         return self
 
 

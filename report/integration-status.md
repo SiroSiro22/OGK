@@ -12,14 +12,14 @@ Dự án chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Khô
 - Enrollment lab một lần/10 phút, token ngẫu nhiên thay token cũ, revoke; report 7 ngày/top 10 cùng nguồn parent/child.
 - Đồng bộ idempotency, retention 90 ngày, child audit/activity, scripts ASCII tương thích Windows PowerShell 5.1.
 
-39 tests đạt. F2 đã có rule SHA-256/allow ưu tiên, nhận diện qua rename, thông báo trước 5 giây và termination opt-in cho đúng user, protected-process/path và kiểm tra lại PID/hash. Test bằng fixture/adapter giả, chưa chạy termination Windows thật. Không đồng nghĩa đồ án đã nghiệm thu toàn bộ.
+48 tests đạt. F2 đã có rule SHA-256/allow ưu tiên, nhận diện qua rename, thông báo trước 5 giây và termination opt-in cho đúng user, protected-process/path và kiểm tra lại PID/hash. DNS proxy UDP/TCP loopback, allowlist/subdomain, SafeSearch CNAME và 200 fixture/6 nhóm đã có; test 50/20 mô phỏng và listener loopback với upstream giả. Chưa chạy termination hoặc DNS adapter/browser Windows thật. Không đồng nghĩa đồ án đã nghiệm thu toàn bộ.
 
 ## Còn thiếu theo tiêu chí gốc
 
 | Nhóm | Còn thiếu |
 |---|---|
 | F1 | Đo Win+L/idle/sleep/1 giờ ±30 giây, schedule ≤5 giây, grace và cảnh báo trên máy thật. UI đang là cửa sổ Tkinter, chưa có tray icon đúng rubric. |
-| F2 | Đo rule SHA-256/termination/protected-process trên Windows lab; DNS proxy/SafeSearch và bộ đo 50/20 domain. |
+| F2 | Đo rule SHA-256/termination/protected-process và DNS/SafeSearch qua adapter/browser Windows lab; bộ 50/20 miền lab thực được duyệt; ghi giới hạn DoH/DoT/VPN. |
 | F3 | Event type hiện là schema MVP, chưa phải exact 7-field schema gốc; export/xóa hồ sơ và ACK xóa cache hoàn chỉnh còn thiếu. |
 | F4 | Access 15 phút/refresh 30 ngày, rotation định kỳ, lệnh khẩn/WSS; mô hình nhiều gia đình; policy/cache được bảo vệ khỏi sửa cục bộ bằng ACL/DPAPI. |
 | F5 | TLS/pinning, AES-GCM/DPAPI, phục hồi mật khẩu/PIN, CSRF pre-login token riêng và kiểm thử bảo mật trên LAN. |
