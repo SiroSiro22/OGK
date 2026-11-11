@@ -4,6 +4,8 @@ MVP đồ án môn Mạng máy tính: ứng dụng minh bạch hỗ trợ phụ 
 
 ## Chức năng đã có
 
+- Đăng nhập phụ huynh/trẻ, phiên 12 giờ, CSRF, giới hạn 5 lần sai/15 phút và đổi mật khẩu thu hồi phiên.
+
 - Dashboard phụ huynh: tổng quan, biểu đồ 7 ngày, sửa quota/khung giờ, rule ứng dụng/tên miền, duyệt yêu cầu và xem audit.
 - Giao diện của trẻ: thời gian còn lại, toàn bộ rule, dữ liệu Agent thu thập, xin thêm giờ và báo chặn nhầm.
 - FastAPI + SQLAlchemy + SQLite; HTML bằng Jinja2, JavaScript thuần.
@@ -48,6 +50,12 @@ Mở:
 - Health check: <http://127.0.0.1:8000/health>
 
 Lần chạy đầu server tạo `ogk.db` ở thư mục gốc và dữ liệu demo. Token demo chỉ hoạt động trên server loopback.
+
+Trang đăng nhập: `http://127.0.0.1:8000/login`. Phụ huynh dùng `parent@ogk.local`, mật khẩu mặc định `Lab-Only-Change-Me-123`. Trẻ chọn vai trò Trẻ, hồ sơ `1`, PIN `246810`. Có thể đặt `OGK_ADMIN_PASSWORD` và `OGK_CHILD_PIN` trước lần tạo tài khoản đầu tiên; thay biến sau đó không đổi thông tin trong DB.
+
+Đổi mật khẩu tại mục **Đổi mật khẩu phụ huynh** trên dashboard. Mật khẩu mới dài 10–128 ký tự; mọi phiên phụ huynh bị thu hồi sau khi đổi. Sau 5 lần đăng nhập sai trong 15 phút, tài khoản/IP tạm khóa 15 phút. Phiên ngẫu nhiên chỉ lưu hash trên server; cookie HttpOnly/SameSite=Lax, Secure khi dùng HTTPS. Trình duyệt tự gửi CSRF cho các API ghi; Agent vẫn dùng device token.
+
+Bản này phục vụ một gia đình lab: phụ huynh quản lý các hồ sơ demo, trẻ chỉ xem/gửi yêu cầu cho hồ sơ của mình. Chưa có đăng ký nhiều gia đình, khôi phục mật khẩu hoặc giao diện cấp lại PIN. Giao diện đăng nhập dùng tài nguyên nội bộ, bố cục thích ứng màn hình nhỏ; kiểm tra trực quan trình duyệt vẫn cần thực hiện.
 
 ### 2. Chạy Agent công khai
 

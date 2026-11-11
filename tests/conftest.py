@@ -19,5 +19,9 @@ def client(tmp_path: Path):
     database = tmp_path / "test.db"
     app = create_app(f"sqlite:///{database.as_posix()}", seed=True, loopback_only=False)
     with TestClient(app) as test_client:
+        response = test_client.post('/auth/login', json={'email':'parent@ogk.local','password':'Lab-Only-Change-Me-123'})
+        assert response.status_code == 200
+        from server.app.auth import digest
+        test_client.headers['X-CSRF-Token'] = digest('csrf:' + test_client.cookies.get('ogk_session'))
         yield test_client
 

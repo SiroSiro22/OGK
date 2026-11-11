@@ -1,3 +1,5 @@
+document.querySelector('#logout-button')?.addEventListener('click',async()=>{const response=await fetch('/auth/logout',{method:'POST'});if(response.ok)location.href='/login';});
+document.querySelector('#change-password')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;try{const response=await fetch('/auth/change-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});const data=await response.json();if(!response.ok)throw new Error(data.detail);location.href='/login';}catch(error){document.querySelector('#password-message').textContent=error.message;}finally{button.disabled=false;}});
 const toast = (message, isError = false) => {
   const node = document.getElementById("toast");
   if (!node) return;

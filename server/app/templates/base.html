@@ -6,6 +6,12 @@
   <meta name="color-scheme" content="light">
   <title>{% block title %}OGK — Người Bạn Đồng Hành{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+  <link rel="stylesheet" href="/static/auth.css">
+  <script>
+  const csrfToken={{ request.state.csrf|tojson }};
+  const nativeFetch=window.fetch.bind(window);
+  window.fetch=(input,options={})=>{if(new URL(input,location.href).origin===location.origin){options.headers=new Headers(options.headers);options.headers.set('X-CSRF-Token',csrfToken);}return nativeFetch(input,options);};
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -14,8 +20,10 @@
       <span><strong>Người Bạn Đồng Hành</strong><small>Minh bạch • Đồng thuận • An toàn</small></span>
     </a>
     <span class="lab-badge">MVP LAB — chỉ chạy cục bộ</span>
+    {% if request.state.role %}<button id="logout-button" type="button">Đăng xuất</button>{% endif %}
   </header>
   <main class="page-shell">
+    {% if request.state.role == 'parent' %}<details class="auth-settings"><summary>Đổi mật khẩu phụ huynh</summary><form id="change-password"><label>Mật khẩu hiện tại<input name="current_password" type="password" autocomplete="current-password" required></label><label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button type="submit">Lưu và đăng xuất các phiên</button><p role="status" id="password-message"></p></form></details>{% endif %}
     {% block content %}{% endblock %}
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

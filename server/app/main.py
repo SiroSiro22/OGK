@@ -176,6 +176,9 @@ def create_app(
         if seed:
             seed_demo(db)
 
+    from .auth import install_auth
+    install_auth(app, TEMPLATES)
+
     @app.middleware("http")
     async def protect_lab_server(request: Request, call_next):
         host = request.client.host if request.client else ""
