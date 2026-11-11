@@ -91,7 +91,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
 
 ## Chạy kiểm thử
 
-Bộ test hiện có 48 trường hợp đạt, gồm DNS/SafeSearch UDP/TCP, SHA-256 app policy, policy HMAC/version/cache/hết hạn, grace/rollback/restart, khóa adapter giả, pairing một lần/hết hạn/revoke, báo cáo chung, lịch tuần, active-time, đồng bộ offline, retention và phân quyền. Khi nâng cấp, khởi động lại cả server và Agent; DB được thêm cột/bảng và cache cũ được nâng cấp.
+Bộ test hiện có 57 trường hợp đạt, gồm xóa server/cache và ACK qua restart/mất phản hồi, DNS/SafeSearch UDP/TCP, SHA-256 app policy, policy HMAC/version/cache/hết hạn, grace/rollback/restart, pairing/revoke, báo cáo chung, active-time, đồng bộ offline, retention và phân quyền. Khi nâng cấp, khởi động lại cả server và Agent; DB được thêm cột/bảng và cache cũ được nâng cấp.
 
 F1 có grace 60 giây, counter/grace lưu SQLite qua restart, đồng hồ monotonic và phát hiện rollback không cấp lại quota. Policy có version/HMAC gắn với token thiết bị. Cache đã xác minh dùng tối đa 72 giờ trong cùng phiên boot Windows; cache hết hạn/sai chữ ký hoặc reboot offline thì fail-open. Policy poll mặc định 15 giây; network chạy riêng để bộ đếm không đợi mạng. Khóa chỉ bật bằng lệnh dưới và chỉ khi UI còn heartbeat trong 5 giây. Chưa nghiệm thu khóa/độ chính xác trên Windows thật.
 
@@ -193,9 +193,11 @@ Production không được dùng token demo. Enrollment lab/thu hồi đã có; 
 
 ## Giới hạn và phạm vi an toàn
 
+Phụ huynh có thể xóa hồ sơ ở mục **Xóa hồ sơ và dữ liệu** cuối trang, nhập mã hồ sơ để xác nhận. Server xóa ngay; Agent nhận lệnh xóa cache khi reconnect. Dashboard hiển thị chờ/đã xác nhận; không tự tạo lại demo sau restart. Có form tạo hồ sơ mới và ghép lại Agent. Xem [hướng dẫn xóa và nghiệm thu](report/data-deletion.md).
+
 - Không dùng với trẻ hoặc thiết bị của người khác khi chưa có đồng thuận.
 - Không thu URL đầy đủ, tiêu đề cửa sổ, nội dung gõ phím, tin nhắn, tài liệu hoặc ảnh màn hình.
-- Chưa có TLS, đăng nhập production, Windows Service, credential rotation định kỳ và xóa cache offline từ xa. DNS proxy chỉ ở mức lab, không chống DoH/DoT/VPN.
+- Chưa có TLS, đăng nhập production, Windows Service và credential rotation định kỳ. Xóa cache cần Agent mới reconnect; DNS proxy chỉ ở mức lab, không chống DoH/DoT/VPN.
 - Bản lab chỉ chạy trên loopback; không dùng như hệ thống thực tế.
 - File `shared/domain_categories.csv` chỉ chứa hostname `.example` giả lập.
 

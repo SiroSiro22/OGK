@@ -10,6 +10,17 @@ const toast = (message, isError = false) => {
 
 const lines = (value) => value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
 
+document.querySelector('#delete-profile')?.addEventListener('submit',async event=>{
+  event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;
+  try{const response=await fetch(`/api/children/${form.dataset.childId}`,{method:'DELETE',headers:{'X-Confirm-Delete':form.elements.confirmation.value}});const data=await response.json();if(!response.ok)throw new Error(data.detail);location.href='/';}catch(error){document.querySelector('#delete-result').textContent=error.message;button.disabled=false;}
+});
+document.querySelector('#create-profile')?.addEventListener('submit',async event=>{
+  event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));values.age=Number(values.age);const button=form.querySelector('button');button.disabled=true;
+  try{const response=await fetch('/api/children',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Hãy kiểm tra tên, tuổi và PIN.');location.href='/';}catch(error){document.querySelector('#create-result').textContent=error.message;button.disabled=false;}
+});
+const deletionList=document.querySelector('#deletion-status');
+if(deletionList){const refresh=async()=>{try{const response=await fetch('/api/deletions');const rows=await response.json();if(!response.ok)throw new Error(rows.detail);deletionList.replaceChildren();for(const item of rows){const node=document.createElement('li');node.textContent=`${item.device_id}: ${{pending:'Chờ thiết bị kết nối và xóa cache',confirmed:'Thiết bị đã xác nhận xóa',manual_cleanup_required:'Token cũ không còn: cần dọn cache trực tiếp tại máy lab'}[item.status]}`;deletionList.append(node);}if(!rows.length)deletionList.textContent='Không có yêu cầu xóa.';}catch(error){deletionList.textContent=error.message;}};refresh();setInterval(refresh,15000);}
+
 document.querySelectorAll('[data-device-action]').forEach(button=>button.addEventListener('click',async()=>{
   button.disabled=true;const output=document.querySelector('#device-result');
   try{const response=await fetch(`/api/devices/${encodeURIComponent(button.dataset.deviceId)}/${button.dataset.deviceAction}`,{method:'POST'});const data=await response.json();if(!response.ok)throw new Error(data.detail);output.textContent=data.code?`Mã ghép: ${data.code} · hết hạn sau 10 phút, dùng một lần.`:'Đã thu hồi token thiết bị.';}catch(error){output.textContent=error.message;}finally{button.disabled=false;}

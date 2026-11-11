@@ -1,0 +1,83 @@
+"""Profile removal with minimal, idempotent cache-deletion receipts."""
+import hashlib
+import hmac
+import json
+import secrets
+from fastapi import Request,HTTPException
+from sqlalchemy import select,delete
+from .models import Child,Device,Policy,UsageEvent,EventReceipt,ChildRequest,AuditLog,PairingCode,LoginAccount,LoginAttempt,WebSession,DataDeletion,utc_now
+
+
+def token_digest(raw): return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def install_deletion(app,get_db):
+    from fastapi import Depends
+    from .schemas import ChildCreate
+    from .auth import password_hash
+
+    @app.post('/api/children',status_code=201)
+    def create_profile(payload:ChildCreate,db=Depends(get_db)):
+        child=Child(name=payload.name,age=payload.age);db.add(child);db.flush()
+        device=Device(id='device-'+secrets.token_hex(12),child_id=child.id,name='Máy lab của '+payload.name,token_hash='')
+        db.add_all([device,Policy(child_id=child.id),LoginAccount(identity=f'child:{child.id}',password_hash=password_hash(payload.pin))])
+        db.commit()
+        return {'id':child.id,'device_id':device.id}
+
+    @app.delete('/api/children/{child_id}')
+    def delete_profile(child_id:int,request:Request,db=Depends(get_db)):
+        # Role and CSRF are checked by the existing auth middleware.
+        if request.headers.get('X-Confirm-Delete')!=str(child_id):
+            raise HTTPException(422,'Cần xác nhận mã hồ sơ trước khi xóa')
+        child=db.get(Child,child_id)
+        if not child: raise HTTPException(404,'Không tìm thấy hồ sơ')
+        devices=list(db.scalars(select(Device).where(Device.child_id==child_id)))
+        ids=[device.id for device in devices]
+        request_ids=list(db.scalars(select(ChildRequest.id).where(ChildRequest.child_id==child_id)))
+        policy_ids=list(db.scalars(select(Policy.id).where(Policy.child_id==child_id)))
+        event_ids=select(UsageEvent.id).where(UsageEvent.child_id==child_id)
+        db.execute(delete(EventReceipt).where(EventReceipt.event_id.in_(event_ids)))
+        db.execute(delete(UsageEvent).where(UsageEvent.child_id==child_id))
+        db.execute(delete(AuditLog).where(((AuditLog.entity=='child')&(AuditLog.entity_id==str(child_id)))|((AuditLog.entity=='policy')&(AuditLog.entity_id.in_([str(value) for value in policy_ids])))|((AuditLog.entity=='request')&(AuditLog.entity_id.in_([str(value) for value in request_ids])))|((AuditLog.entity=='device')&(AuditLog.entity_id.in_(ids)))))
+        db.execute(delete(ChildRequest).where(ChildRequest.child_id==child_id))
+        db.execute(delete(WebSession).where(WebSession.child_id==child_id))
+        db.execute(delete(LoginAccount).where(LoginAccount.identity==f'child:{child_id}'))
+        db.execute(delete(LoginAttempt).where(LoginAttempt.key==token_digest(f'account:child:{child_id}')))
+        db.execute(delete(PairingCode).where(PairingCode.device_id.in_(ids)))
+        receipts=[]
+        for device in devices:
+            receipt=DataDeletion(id=secrets.token_urlsafe(24),device_id=device.id,token_hash=device.token_hash or device.deletion_token_hash)
+            db.add(receipt);receipts.append(receipt.id)
+        db.delete(child)
+        db.commit()
+        return {'server_deleted':True,'deletion_ids':receipts,'agent_cache_status':'pending' if receipts else 'not_required'}
+
+    @app.get('/api/deletions')
+    def status(db=Depends(get_db)):
+        rows=db.scalars(select(DataDeletion).order_by(DataDeletion.requested_at.desc()).limit(100))
+        return [{'id':row.id,'device_id':row.device_id,'requested_at':row.requested_at.isoformat(),'completed_at':row.completed_at.isoformat() if row.completed_at else None,'status':'confirmed' if row.completed_at else ('pending' if row.token_hash else 'manual_cleanup_required')} for row in rows]
+
+    def authenticate(request,db,deletion_id=None):
+        device_id=request.headers.get('X-Device-ID','');raw=request.headers.get('X-Device-Token','')
+        key=token_digest(raw)
+        query=select(DataDeletion).where(DataDeletion.device_id==device_id,DataDeletion.token_hash==key)
+        if deletion_id: query=query.where(DataDeletion.id==deletion_id)
+        row=db.scalar(query.order_by(DataDeletion.requested_at.desc())) if raw else None
+        if row: return row,raw
+        device=db.get(Device,device_id)
+        if not deletion_id and device and raw and hmac.compare_digest(device.token_hash,key): return None,raw
+        raise HTTPException(401,'Thông tin thiết bị không hợp lệ')
+
+    @app.get('/api/agent/deletion')
+    def poll(request:Request,db=Depends(get_db)):
+        row,raw=authenticate(request,db)
+        body={'command':'delete_cache','deletion_id':row.id,'device_id':row.device_id} if row else {'command':None,'device_id':request.headers.get('X-Device-ID','')}
+        body['signature']=hmac.new(raw.encode(),json.dumps(body,sort_keys=True,separators=(',',':')).encode(),hashlib.sha256).hexdigest()
+        return body
+
+    @app.post('/api/agent/deletion/{deletion_id}/ack')
+    def acknowledge(deletion_id:str,request:Request,db=Depends(get_db)):
+        row,_=authenticate(request,db,deletion_id)
+        if row.completed_at is None:
+            row.completed_at=utc_now();db.commit()
+        return {'ok':True,'deletion_id':row.id}

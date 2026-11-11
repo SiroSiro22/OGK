@@ -23,7 +23,11 @@ Với sự kiện `app_usage`, `subject` chỉ là process name đã chuẩn hó
 
 Mục tiêu production là tự động xóa sự kiện, yêu cầu và audit quá 90 ngày. Xóa hồ sơ phải xóa dữ liệu server, thu hồi token và gửi lệnh xóa cache tới Agent khi kết nối lại.
 
-Server dọn sự kiện, yêu cầu và audit cũ hơn 90 ngày khi khởi động và ở request đầu tiên của mỗi ngày UTC. Receipt chống trùng được dọn cùng sự kiện tương ứng; bản ghi đúng biên 90 ngày được giữ. Khi server dừng thì không có tác vụ dọn chạy nền. Chưa đồng bộ xóa cache offline từ xa nên chưa đáp ứng đầy đủ quy trình xóa.
+Server dọn sự kiện, yêu cầu và audit cũ hơn 90 ngày khi khởi động và ở request đầu tiên của mỗi ngày UTC. Receipt chống trùng được dọn cùng sự kiện tương ứng; bản ghi đúng biên 90 ngày được giữ. Khi server dừng thì không có tác vụ dọn chạy nền.
+
+Xóa hồ sơ xóa child/device/policy, hoạt động và event receipts, yêu cầu/audit liên quan, tài khoản/PIN/phiên trẻ, mã ghép. Tài khoản parent được giữ. Receipt xóa tối thiểu (request ID, device ID, token hash, thời điểm yêu cầu/hoàn tất) phục vụ chuyển lệnh có HMAC và nhận ACK. Pending giữ đến reconnect; receipt hoàn tất dọn sau 90 ngày. Token còn lại chỉ dùng API xóa/ACK, không được truy cập hoạt động hoặc policy.
+
+Agent dừng thu thập và enforcement, xóa queue/policy/counter/credential, chỉ giữ receipt retry ACK tới khi server xác nhận. Không báo hoàn tất khi offline; nếu thiếu verifier từ trước nâng cấp thì cần dọn trực tiếp. Dùng secure_delete/checkpoint/VACUUM để xóa logic SQLite; không bảo đảm tẩy SSD, backups hoặc snapshot hệ điều hành. Không tự tạo lại hồ sơ demo sau restart.
 
 Đồng bộ sự kiện dùng mã ngẫu nhiên `idempotency_key` và receipt (device ID, mã sự kiện, hash payload, event ID) để không cộng trùng khi gửi lại. Mã không chứa nội dung hoặc định danh cá nhân bổ sung. Agent ghi hàng đợi SQLite trước khi gửi, chỉ xóa sau khi nhận ACK; hàng đợi chưa mã hóa và chưa có retention tự động.
 

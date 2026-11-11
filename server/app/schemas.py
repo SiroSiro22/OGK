@@ -128,3 +128,15 @@ class Heartbeat(BaseModel):
 class EnrollmentIn(BaseModel):
     code: str = Field(pattern=r'^[A-Z2-9]{8}$')
 
+
+class ChildCreate(BaseModel):
+    name:str=Field(min_length=1,max_length=80)
+    age:int=Field(ge=6,le=17)
+    pin:str=Field(pattern=r'^\d{4,12}$')
+
+    @field_validator('name')
+    @classmethod
+    def real_name(cls,value):
+        if not value.strip(): raise ValueError('Cần nhập tên hồ sơ')
+        return value.strip()
+

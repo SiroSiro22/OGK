@@ -32,6 +32,7 @@ def verify_policy(payload, token, device_id):
 class TimeRuntime:
     def __init__(self,store,token,device_id,boot_id):
         self.mutex=threading.RLock()
+        self.deleted=False
         self.store=store;self.token=token;self.device_id=device_id;self.boot_id=boot_id
         self.state=store.get_state('time',{'day':'','used':0,'wall':0,'grace':None,'warnings':[],'locked':False})
         self.cache=store.get_state('signed_policy',None)
@@ -42,6 +43,7 @@ class TimeRuntime:
 
     @synchronized
     def accept(self,payload,wall,mono):
+        if self.deleted: return
         body=verify_policy(payload,self.token,self.device_id)
         if self.policy and int(body['version'])<int(self.policy['version']):
             raise ValueError('Older policy version refused')
@@ -63,10 +65,17 @@ class TimeRuntime:
             self.state.update(day=day,used=0,grace=None,warnings=[],locked=False)
 
     def save(self):
+        if self.deleted: return
         self.store.set_state('time',self.state)
 
     @synchronized
+    def suspend_deleted(self):
+        self.deleted=True;self.policy=None;self.cache=None
+        self.state={'day':'','used':0,'wall':0,'grace':None,'warnings':[],'locked':False}
+
+    @synchronized
     def tick(self,wall,mono,active_seconds=0):
+        if self.deleted: return {'valid':False,'reason':None,'remaining_seconds':None,'notices':[],'rollback':False}
         rollback=wall+2<self.state['wall']
         elapsed=max(0,mono-self.state.get('mono',mono)) if self.state.get('boot')==self.boot_id else 0
         trusted=max(wall,self.state['wall']+elapsed)
@@ -108,6 +117,7 @@ class TimeRuntime:
 
     @synchronized
     def enforce(self,decision,enabled,visible,lock):
+        if self.deleted: return False
         if enabled and visible and decision['valid'] and decision['reason'] and not self.state['locked']:
             if lock():
                 self.state['locked']=True;self.save();return True

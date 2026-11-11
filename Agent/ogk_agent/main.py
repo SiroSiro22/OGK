@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
+import hashlib
+import hmac
 import os
 import sqlite3
 import sys
@@ -59,6 +61,7 @@ class OfflineQueue:
         self.lock = threading.Lock()
         self.connection.execute('CREATE TABLE IF NOT EXISTS agent_state (key TEXT PRIMARY KEY,value TEXT NOT NULL)')
         self.connection.commit()
+        self.erased=bool(self.get_state('erased',False))
         # Upgrade legacy queued rows once so every retry keeps the same identity.
         for item_id, encoded in self.connection.execute("SELECT id, payload FROM pending_events").fetchall():
             payload = json.loads(encoded)
@@ -71,6 +74,7 @@ class OfflineQueue:
         payload = dict(payload)
         payload.setdefault("idempotency_key", uuid.uuid4().hex)
         with self.lock:
+            if self.erased: return None
             cursor = self.connection.execute(
                 "INSERT INTO pending_events(payload, created_at) VALUES (?, ?)",
                 (json.dumps(payload, ensure_ascii=False), datetime.now(timezone.utc).isoformat()),
@@ -85,8 +89,31 @@ class OfflineQueue:
 
     def set_state(self,key,value):
         with self.lock:
+            if self.erased and key not in ('erased','deletion_receipt'): return
             self.connection.execute('INSERT OR REPLACE INTO agent_state(key,value) VALUES (?,?)',(key,json.dumps(value)))
             self.connection.commit()
+
+    def wipe(self,receipt):
+        with self.lock:
+            self.erased=True
+            self.connection.execute('PRAGMA secure_delete=ON')
+            with self.connection:
+                self.connection.execute('DELETE FROM pending_events')
+                self.connection.execute('DELETE FROM agent_state')
+                for key,value in [('erased',True),('deletion_receipt',receipt)]:
+                    self.connection.execute('INSERT INTO agent_state(key,value) VALUES (?,?)',(key,json.dumps(value)))
+            self.connection.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+            self.connection.execute('VACUUM')
+
+    def enroll(self,credential,current_device_id=None):
+        with self.lock:
+            with self.connection:
+                same_device=not self.erased and current_device_id==credential['device_id']
+                if not same_device: self.connection.execute('DELETE FROM pending_events')
+                if same_device: self.connection.execute("DELETE FROM agent_state WHERE key!='time'")
+                else: self.connection.execute('DELETE FROM agent_state')
+                self.connection.execute('INSERT INTO agent_state(key,value) VALUES (?,?)',('credential',json.dumps(credential)))
+            self.erased=False
 
     def items(self, limit: int = 100) -> list[tuple[int, dict]]:
         with self.lock:
@@ -157,7 +184,7 @@ class TransparentAgent:
         self.config = config or AgentConfig()
         self.client = ApiClient(self.config)
         self.queue = OfflineQueue(self.config.cache_path)
-        credential=self.queue.get_state('credential')
+        credential=self.queue.get_state('credential') or self.queue.get_state('deletion_receipt')
         if credential:
             self.config=replace(self.config,device_id=credential['device_id'],device_token=credential['device_token'])
             self.client=ApiClient(self.config)
@@ -177,6 +204,9 @@ class TransparentAgent:
         self.app_snapshots=[]
         self.dns_valid=False
         self.dns_proxy=None
+        self.erased_event=threading.Event()
+        if self.queue.erased:
+            self.erased_event.set();self.time_runtime.suspend_deleted()
         self.visible=lambda:False
         self.lock_adapter=self.windows_lock
 
@@ -198,6 +228,7 @@ class TransparentAgent:
                 break
 
     def send_event(self, event_type: str, subject: str, duration_sec: int = 0) -> None:
+        if self.erased_event.is_set(): return
         payload = {
             "idempotency_key": uuid.uuid4().hex,
             "event_type": event_type,
@@ -216,9 +247,37 @@ class TransparentAgent:
         self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':event_type,'subject':subject[:128].lower(),'duration_sec':0,'occurred_at':datetime.now(timezone.utc).isoformat()})
 
     def scan_apps(self):
-        self.app_snapshots=self.apps.snapshots(self.config.child_windows_user)
+        snapshots=self.apps.snapshots(self.config.child_windows_user)
+        if not self.erased_event.is_set(): self.app_snapshots=snapshots
+        else: self.apps.cache.clear()
+
+    def delete_if_requested(self):
+        receipt=self.queue.get_state('deletion_receipt')
+        if receipt:
+            self.client._request('POST','/api/agent/deletion/'+receipt['deletion_id']+'/ack',{})
+            self.queue.set_state('deletion_receipt',None)
+            self.config=replace(self.config,device_token='');self.client=ApiClient(self.config)
+            self.notify('Server đã xác nhận cache được xóa. Agent ngừng thu thập; đóng cửa sổ khi kết thúc.')
+            return True
+        if self.erased_event.is_set(): return True
+        command=self.client._request('GET','/api/agent/deletion')
+        body=dict(command);signature=body.pop('signature','')
+        expected=hmac.new(self.config.device_token.encode(),json.dumps(body,sort_keys=True,separators=(',',':')).encode(),hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(signature,expected) or body.get('device_id')!=self.config.device_id:
+            raise ValueError('Deletion signature mismatch')
+        if body.get('command')!='delete_cache': return False
+        self.erased_event.set();self.dns_valid=False
+        self.time_runtime.suspend_deleted();self.policy={};self.app_snapshots=[]
+        self.counter=ActiveCounter();self.app_controller=ApplicationController()
+        self.apps.cache.clear()
+        self.queue.wipe({'deletion_id':body['deletion_id'],'device_id':self.config.device_id,'device_token':self.config.device_token})
+        if self.dns_proxy:
+            self.dns_proxy.stop();self.dns_proxy=None
+        self.notify('Đã xóa cache cục bộ. Đang gửi xác nhận tới server.')
+        return self.delete_if_requested()
 
     def refresh(self) -> None:
+        if self.delete_if_requested(): return
         self.client.heartbeat()
         incoming=self.client.policy()
         self.time_runtime.accept(incoming,time.time(),time.monotonic())
@@ -252,6 +311,7 @@ class TransparentAgent:
     def run_once(self) -> None:
         try:
             self.refresh()
+            if self.erased_event.is_set(): return
             process_name = foreground_process_name()
             self.notify(
                 f"Đã kết nối. Còn {self.policy.get('remaining_minutes', '?')} phút; "
@@ -260,16 +320,17 @@ class TransparentAgent:
             if process_name:
                 self.check_policy_notice(process_name)
         except (OSError, urllib.error.URLError, urllib.error.HTTPError, ValueError) as exc:
-            self.notify(f"Server chưa sẵn sàng; đang dùng cache offline ({type(exc).__name__}).")
+            if self.erased_event.is_set(): self.notify('Cache đã xóa; đang chờ kết nối để server nhận xác nhận.')
+            else: self.notify(f"Server chưa sẵn sàng; đang dùng cache offline ({type(exc).__name__}).")
 
     def run_forever(self, stop_event: threading.Event | None = None) -> None:
         if psutil is None:
             raise RuntimeError("Thiếu psutil. Hãy cài requirements.txt trước khi chạy Agent.")
         stop = stop_event or threading.Event()
-        if self.config.dns_enabled:
+        if self.config.dns_enabled and not self.erased_event.is_set():
             from .dns_proxy import DNSProxy,LabResolver
             if not self.config.dns_upstream: raise RuntimeError('Set OGK_DNS_UPSTREAM to the approved lab DNS IPv4 address.')
-            self.dns_proxy=DNSProxy(LabResolver(lambda:(self.time_runtime.policy or {},self.dns_valid and self.visible()),self.config.dns_upstream,record=self.queue_app_event,notify=self.notify),port=self.config.dns_port)
+            self.dns_proxy=DNSProxy(LabResolver(lambda:(self.time_runtime.policy or {},self.dns_valid and self.visible() and not self.erased_event.is_set()),self.config.dns_upstream,record=self.queue_app_event,notify=self.notify),port=self.config.dns_port)
             self.dns_proxy.start()
             self.notify(f'DNS lab đang nghe 127.0.0.1:{self.config.dns_port}; không tự đổi DNS adapter.')
         self.notify(
@@ -283,6 +344,10 @@ class TransparentAgent:
         next_app_scan=0.0
         while not stop.is_set():
             now=time.monotonic()
+            if self.erased_event.is_set():
+                if now>=next_sync and (sync_thread is None or not sync_thread.is_alive()):
+                    sync_thread=threading.Thread(target=self.run_once,daemon=True);sync_thread.start();next_sync=now+self.config.poll_seconds
+                stop.wait(1);continue
             before=sum(self.counter.pending.values())
             self.counter.sample(now,active_session(),foreground_process_name())
             active_delta=max(0,sum(self.counter.pending.values())-before)
@@ -291,7 +356,7 @@ class TransparentAgent:
             rules=(self.time_runtime.policy or {}).get('application_rules',[])
             if decision['valid'] and self.visible() and rules and now>=next_app_scan and (app_thread is None or not app_thread.is_alive()):
                 app_thread=threading.Thread(target=self.scan_apps,daemon=True);app_thread.start();next_app_scan=now+2
-            self.app_controller.tick(self.app_snapshots,rules,now,username=self.config.child_windows_user,valid=decision['valid'],visible=self.visible(),enabled=self.config.application_enforcement,notify=self.notify,terminate=self.apps.terminate,record=self.queue_app_event)
+            self.app_controller.tick(self.app_snapshots,rules,now,username=self.config.child_windows_user,valid=decision['valid'],visible=self.visible() and not self.erased_event.is_set(),enabled=self.config.application_enforcement,notify=self.notify,terminate=lambda snapshot:False if self.erased_event.is_set() else self.apps.terminate(snapshot),record=self.queue_app_event)
             for message in decision['notices']:
                 if 'đồng hồ lùi' not in message or not self.rollback_seen: self.notify(message)
             if decision['rollback'] and not self.rollback_seen:
@@ -331,8 +396,9 @@ def main() -> int:
     agent = TransparentAgent()
     try:
         if args.pair_code:
+            if agent.queue.get_state('deletion_receipt'): agent.delete_if_requested()
             result=agent.client._request('POST','/api/agent/enroll',{'code':args.pair_code.strip().upper()})
-            agent.queue.set_state('credential',result)
+            agent.queue.enroll(result,current_device_id=agent.config.device_id)
             print('Pairing complete. Restart the visible Agent window. Device: '+result['device_id'])
             return 0
         if args.once:

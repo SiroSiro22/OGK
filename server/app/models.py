@@ -15,6 +15,21 @@ class Base(DeclarativeBase):
     pass
 
 
+class AppSetting(Base):
+    __tablename__='app_settings'
+    key: Mapped[str]=mapped_column(String(64),primary_key=True)
+    value: Mapped[str]=mapped_column(Text)
+
+
+class DataDeletion(Base):
+    __tablename__='data_deletions'
+    id: Mapped[str]=mapped_column(String(64),primary_key=True)
+    device_id: Mapped[str]=mapped_column(String(64),index=True)
+    token_hash: Mapped[str]=mapped_column(String(64))
+    requested_at: Mapped[datetime]=mapped_column(DateTime,default=utc_now)
+    completed_at: Mapped[datetime | None]=mapped_column(DateTime,nullable=True)
+
+
 class LoginAccount(Base):
     __tablename__ = "login_accounts"
     identity: Mapped[str] = mapped_column(String(254), primary_key=True)
@@ -64,6 +79,7 @@ class Device(Base):
     child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120))
     token_hash: Mapped[str] = mapped_column(String(64))
+    deletion_token_hash: Mapped[str] = mapped_column(String(64),default='')
     online: Mapped[bool] = mapped_column(Boolean, default=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

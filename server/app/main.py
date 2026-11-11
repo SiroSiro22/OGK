@@ -11,12 +11,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, update, delete
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from .database import make_session_factory
-from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, PairingCode, utc_now
+from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, PairingCode, AppSetting, DataDeletion, LoginAccount, WebSession, utc_now
 from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision, EnrollmentIn
 
 
@@ -122,7 +122,10 @@ def write_audit(
 
 
 def seed_demo(db: Session) -> None:
+    if db.get(AppSetting,'demo_seeded'): return
+    db.add(AppSetting(key='demo_seeded',value='1'))
     if db.scalar(select(func.count()).select_from(Child)):
+        db.commit()
         return
 
     child = Child(name="Bé An", age=11)
@@ -236,6 +239,8 @@ def create_app(
             db.close()
 
     Db = Annotated[Session, Depends(get_db)]
+    from .deletion import install_deletion
+    install_deletion(app,get_db)
 
     def get_child_or_404(db: Session, child_id: int) -> Child:
         child = db.get(Child, child_id)
@@ -272,7 +277,7 @@ def create_app(
     def dashboard(request: Request, db: Db):
         child = db.scalar(select(Child).order_by(Child.id))
         if not child:
-            raise HTTPException(status_code=404, detail="Chưa có dữ liệu minh họa")
+            return TEMPLATES.TemplateResponse(request=request,name='empty.html',context={})
         policy = db.scalar(select(Policy).where(Policy.child_id == child.id))
         device = db.scalar(select(Device).where(Device.child_id == child.id))
         used_sec = used_today_seconds(db, child.id)
@@ -535,6 +540,7 @@ def create_app(
             db.rollback();raise HTTPException(401,'Mã ghép đã dùng')
         token=secrets.token_urlsafe(32)
         device.token_hash=hashlib.sha256(token.encode()).hexdigest()
+        device.deletion_token_hash=device.token_hash
         write_audit(db,actor='agent',action='device_enrolled',entity='device',entity_id=device.id)
         db.commit()
         return {'device_id':device.id,'device_token':token}
@@ -543,6 +549,7 @@ def create_app(
     def revoke(device_id: str, db: Db):
         device=db.get(Device,device_id)
         if not device: raise HTTPException(404,'Không tìm thấy thiết bị')
+        if device.token_hash: device.deletion_token_hash=device.token_hash
         device.token_hash='';device.online=False
         write_audit(db,actor='parent@ogk.local',action='device_revoked',entity='device',entity_id=device_id)
         db.commit()

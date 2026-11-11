@@ -20,12 +20,14 @@ Dự án chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Khô
 |---|---|
 | F1 | Đo Win+L/idle/sleep/1 giờ ±30 giây, schedule ≤5 giây, grace và cảnh báo trên máy thật. UI đang là cửa sổ Tkinter, chưa có tray icon đúng rubric. |
 | F2 | Đo rule SHA-256/termination/protected-process và DNS/SafeSearch qua adapter/browser Windows lab; bộ 50/20 miền lab thực được duyệt; ghi giới hạn DoH/DoT/VPN. |
-| F3 | Event type hiện là schema MVP, chưa phải exact 7-field schema gốc; export/xóa hồ sơ và ACK xóa cache hoàn chỉnh còn thiếu. |
+| F3 | Xóa hồ sơ/ACK cache đã có và test tự động; còn nghiệm thu online/offline trên Windows. Event type hiện là schema MVP, chưa phải exact 7-field schema gốc; export còn thiếu. |
 | F4 | Access 15 phút/refresh 30 ngày, rotation định kỳ, lệnh khẩn/WSS; mô hình nhiều gia đình; policy/cache được bảo vệ khỏi sửa cục bộ bằng ACL/DPAPI. |
 | F5 | TLS/pinning, AES-GCM/DPAPI, phục hồi mật khẩu/PIN, CSRF pre-login token riêng và kiểm thử bảo mật trên LAN. |
 
 Cache policy được xác minh bằng HMAC dùng device token. Token/cache hiện là lab SQLite, không có bảo vệ production. Thu hồi khi Agent offline không tức thời; cache còn hiệu lực tới timeout. Grace dùng thời gian tin cậy dựa monotonic khi đang chạy; reboot offline fail-open. Mẫu report chưa gửi có thể mất tới một kỳ poll khi crash, nhưng quota cục bộ đã lưu mỗi tick.
 
 ## Nghiệm thu thủ công cần thực hiện
+
+Cập nhật đợt xóa dữ liệu: 57 tests đạt. Đã thêm receipt xóa tối thiểu, ACK qua restart/mất phản hồi, ngừng ghi/enforcement sau xóa, seed marker và tạo hồ sơ mới. Xem `data-deletion.md`.
 
 Chạy server + cửa sổ Agent trên Windows lab; kiểm tra font ở desktop/mobile; parent tạo mã, ghép Agent, đổi policy, kiểm report chung, ngắt/reconnect, revoke; đo quota/grace/schedule/idle/lock và restart. Lưu bằng chứng đã loại token/mã ghép; chỉ đánh dấu hoàn tất các tiêu chí sau khi đo đạt. Không có bằng chứng thiết bị từ đợt sửa code này.
