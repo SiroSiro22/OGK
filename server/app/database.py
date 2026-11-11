@@ -32,5 +32,7 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
                 connection.execute(text("ALTER TABLE policies ADD COLUMN weekly_slots_json TEXT NOT NULL DEFAULT ''"))
             if "version" not in columns:
                 connection.execute(text("ALTER TABLE policies ADD COLUMN version INTEGER NOT NULL DEFAULT 1"))
+            if 'application_rules_json' not in columns:
+                connection.execute(text("ALTER TABLE policies ADD COLUMN application_rules_json TEXT NOT NULL DEFAULT '[]'"))
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

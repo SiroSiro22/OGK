@@ -10,7 +10,26 @@ from pydantic import BaseModel, Field, StrictBool, field_validator, model_valida
 TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 
+class ApplicationRule(BaseModel):
+    name: str = Field(min_length=1,max_length=128)
+    sha256: str = Field(pattern=r'^[a-fA-F0-9]{64}$')
+    action: Literal['allow','block']
+    reason: str = Field(min_length=3,max_length=250)
+
+    @field_validator('sha256')
+    @classmethod
+    def lowercase_hash(cls,value): return value.lower()
+
+    @field_validator('name','reason')
+    @classmethod
+    def nonblank(cls,value):
+        value=value.strip()
+        if not value: raise ValueError('Không để trống tên/lý do')
+        return value
+
+
 class PolicyUpdate(BaseModel):
+    application_rules: list[ApplicationRule] | None = Field(default=None,max_length=100)
     daily_limit_minutes: int = Field(ge=15, le=1440)
     weekend_limit_minutes: int | None = Field(default=None, ge=15, le=1440)
     weekly_slots: list[list[StrictBool]] | None = None
@@ -73,10 +92,16 @@ class RequestDecision(BaseModel):
 
 class AgentEvent(BaseModel):
     idempotency_key: str = Field(min_length=16, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
-    event_type: Literal["app_usage", "policy_notice", "agent_started"]
+    event_type: Literal["app_usage", "policy_notice", "agent_started", "blocked_app"]
     subject: str = Field(min_length=1, max_length=128)
     duration_sec: int = Field(default=0, ge=0, le=3600)
     occurred_at: datetime | None = None
+
+    @model_validator(mode='after')
+    def minimal_app_subject(self):
+        if self.event_type in ('app_usage','blocked_app') and any(character in self.subject for character in ('/','\\',':','\n','\r')):
+            raise ValueError('Sự kiện ứng dụng chỉ nhận tên file, không nhận đường dẫn hoặc nội dung')
+        return self
 
 
 class Heartbeat(BaseModel):

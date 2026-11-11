@@ -52,6 +52,7 @@
 </section>
 
 <section class="panel rules-panel">
+  <h2>Luật ứng dụng theo nội dung file</h2>{% for rule in policy.application_rules %}<details><summary>{{ rule.name }} · {{ 'Cho phép' if rule.action=='allow' else 'Hạn chế' }}</summary><p>{{ rule.reason }} · Người đặt: parent@ogk.local</p><p>SHA-256: <code style="overflow-wrap:anywhere">{{ rule.sha256 }}</code></p></details>{% else %}<p>Chưa có luật ứng dụng theo SHA-256.</p>{% endfor %}
   <div class="panel-heading"><div><span class="eyebrow">Luật đang áp dụng</span><h2>Giải thích rõ ràng</h2></div></div>
   <div class="rules-grid">
     <div><h3>Ứng dụng bị giới hạn</h3>{% for item in policy.blocked_apps %}<span class="chip">{{ item }}</span>{% else %}<span class="muted">Không có</span>{% endfor %}</div>

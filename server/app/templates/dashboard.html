@@ -73,6 +73,7 @@
       <label>Ứng dụng bị giới hạn <small>Mỗi dòng một process name</small>
         <textarea name="blocked_apps" rows="3">{{ policy.blocked_apps | join('\n') }}</textarea>
       </label>
+      <fieldset><legend>Luật ứng dụng theo SHA-256</legend><p>Nhận diện theo nội dung file, kể cả khi đổi tên. Luật cho phép cùng hash được ưu tiên.</p><div id="app-rules">{% for rule in policy.application_rules %}<div class="app-rule"><label>Tên ứng dụng<input data-field="name" value="{{ rule.name }}" maxlength="128" required></label><label>SHA-256<input data-field="sha256" value="{{ rule.sha256 }}" pattern="[a-fA-F0-9]{64}" maxlength="64" required></label><label>Hành động<select data-field="action"><option value="block" {% if rule.action=='block' %}selected{% endif %}>Hạn chế</option><option value="allow" {% if rule.action=='allow' %}selected{% endif %}>Cho phép</option></select></label><label>Lý do<input data-field="reason" value="{{ rule.reason }}" minlength="3" maxlength="250" required></label><button type="button" class="remove-app-rule">Xóa luật</button></div>{% endfor %}</div><button type="button" id="add-app-rule">Thêm luật ứng dụng</button></fieldset>
       <label>Tên miền bị giới hạn <small>Chỉ hostname, không nhập URL đầy đủ</small>
         <textarea name="blocked_domains" rows="3">{{ policy.blocked_domains | join('\n') }}</textarea>
       </label>

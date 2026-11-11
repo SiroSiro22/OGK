@@ -97,7 +97,27 @@ F1 có grace 60 giây, counter/grace lưu SQLite qua restart, đồng hồ monot
 
 Mẫu active-time chưa gửi có thể mất tối đa khoảng một kỳ poll khi crash, dù tổng quota cục bộ được lưu mỗi tick. Lệnh `run-agent-once.ps1` chỉ đồng bộ. Lịch 7×48 có ưu tiên cao hơn khung giờ chung; dùng nút **Áp giờ từ/đến cho cả tuần** trước khi chỉnh từng ô. Ngày quota và báo cáo chung dùng UTC+7.
 
-## Ghép thiết bị, báo cáo và khóa opt-in
+## Luật ứng dụng SHA-256 (F2)
+
+Dashboard có mục **Luật ứng dụng theo SHA-256**: nhập tên dễ hiểu, hash 64 ký tự, chọn Cho phép/Hạn chế và nêu lý do. Lấy hash của executable lab vô hại bằng PowerShell:
+
+```powershell
+Get-FileHash -LiteralPath 'C:\Lab\sample.exe' -Algorithm SHA256
+```
+
+Agent so sánh nội dung file, không phụ thuộc tên; allow cùng hash thắng block. Chỉ khảo sát tiến trình thuộc đúng tài khoản Windows đã cấu hình. Đường dẫn chỉ dùng cục bộ để tính hash/kiểm tra an toàn, không gửi lên server. Tiến trình Windows thiết yếu, file dưới Windows và chính Agent được bảo vệ. Danh sách tên cũ vẫn chỉ cảnh báo; đóng thực tế đòi hỏi rule SHA-256.
+
+Preview trên tài khoản lab (thay `LAB\child` bằng username thực lấy từ `whoami`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -ChildWindowsUser 'LAB\child'
+```
+
+Chỉ để nghiệm thu trên tài khoản lab được phép, bật thêm `-EnableApplicationEnforcement`. Agent hiển thị lý do/người đặt trước 5 giây; policy đổi sang allow/hết hiệu lực, tiến trình biến mất hoặc UI mất heartbeat thì hủy pha chờ. Trước khi terminate sẽ kiểm tra lại PID/create_time, owner, path và hash. Test tự động dùng adapter giả, không đóng ứng dụng thật. Nghiệm thu Windows/F2 thực vẫn pending; DNS/SafeSearch chưa có.
+
+39 tests đạt, bổ sung đổi tên file giữ hash, allow thắng block, preview, delay 5 giây, hủy khi policy/UI mất, protected-process và event không chứa path. Thay đổi rule cần khởi động lại server/Agent sau nâng cấp lần đầu để thêm cột DB.
+
+## Ghép thiết bị và báo cáo
 
 Dashboard có nút **Đồng ý và tạo mã ghép**. Mã gồm 8 ký tự, hết hạn sau 10 phút, dùng một lần. Sau khi tạo, đóng Agent rồi chạy từ thư mục gốc:
 

@@ -24,6 +24,19 @@ if(sharedReport){(async()=>{try{
 
 const policyForm = document.getElementById("policy-form");
 if (policyForm) {
+  const rulesNode=document.querySelector('#app-rules');
+  rulesNode.addEventListener('click',event=>{if(event.target.closest('.remove-app-rule'))event.target.closest('.app-rule').remove();});
+  document.querySelector('#add-app-rule').addEventListener('click',()=>{
+    const row=document.createElement('div');row.className='app-rule';
+    for(const [field,text] of [['name','Tên ứng dụng'],['sha256','SHA-256'],['action','Hành động'],['reason','Lý do']]){
+      const label=document.createElement('label');label.textContent=text;
+      const input=document.createElement(field==='action'?'select':'input');input.dataset.field=field;
+      if(field==='action'){for(const [value,title] of [['block','Hạn chế'],['allow','Cho phép']]){const option=document.createElement('option');option.value=value;option.textContent=title;input.append(option);}}
+      else{input.required=true;input.maxLength=field==='sha256'?64:field==='name'?128:250;if(field==='sha256')input.pattern='[a-fA-F0-9]{64}';if(field==='reason')input.minLength=3;}
+      label.append(input);row.append(label);
+    }
+    const remove=document.createElement('button');remove.type='button';remove.className='remove-app-rule';remove.textContent='Xóa luật';row.append(remove);rulesNode.append(row);
+  });
   document.querySelector('#apply-daily-window').addEventListener('click',()=>{
     const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
     const start=minutes(policyForm.elements.allowed_start.value),end=minutes(policyForm.elements.allowed_end.value);
@@ -33,6 +46,7 @@ if (policyForm) {
     event.preventDefault();
     const form = new FormData(policyForm);
     const payload = {
+      application_rules:Array.from(rulesNode.querySelectorAll('.app-rule'),row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-field]'),input=>[input.dataset.field,input.value]))),
       weekend_limit_minutes: Number(form.get('weekend_limit_minutes')),
       weekly_slots: Array.from({length:7},(_,day)=>Array.from({length:48},(_,slot)=>policyForm.querySelector(`[data-day="${day}"][data-slot="${slot}"]`).checked)),
       daily_limit_minutes: Number(form.get("daily_limit_minutes")),

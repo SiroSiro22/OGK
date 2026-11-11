@@ -71,6 +71,7 @@ def policy_payload(policy: Policy) -> dict:
         "allowed_start": policy.allowed_start,
         "allowed_end": policy.allowed_end,
         "blocked_apps": json_list(policy.blocked_apps_json),
+        'application_rules':json.loads(policy.application_rules_json or '[]'),
         "blocked_domains": json_list(policy.blocked_domains_json),
         "safe_domains": json_list(policy.safe_domains_json),
         "updated_at": policy.updated_at.isoformat() if policy.updated_at else None,
@@ -371,6 +372,8 @@ def create_app(
         policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
         old = policy_payload(policy)
         policy.daily_limit_minutes = payload.daily_limit_minutes
+        if payload.application_rules is not None:
+            policy.application_rules_json=json.dumps([rule.model_dump() for rule in payload.application_rules])
         policy.version += 1
         if payload.weekend_limit_minutes is not None:
             policy.weekend_limit_minutes = payload.weekend_limit_minutes

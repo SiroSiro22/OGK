@@ -24,6 +24,7 @@ except ImportError:  # pragma: no cover - handled by the startup message
 from . import __version__
 from .active_time import ActiveCounter, active_session, schedule_allows
 from .time_runtime import TimeRuntime
+from .app_policy import ApplicationController,WindowsApps
 
 
 StatusCallback = Callable[[str, dict | None], None]
@@ -31,6 +32,8 @@ StatusCallback = Callable[[str, dict | None], None]
 
 @dataclass(frozen=True)
 class AgentConfig:
+    application_enforcement: bool = os.getenv('OGK_ENABLE_APPLICATION_ENFORCEMENT','0')=='1'
+    child_windows_user: str = os.getenv('OGK_CHILD_WINDOWS_USER','')
     enforcement_enabled: bool = os.getenv('OGK_ENABLE_WINDOWS_ENFORCEMENT','0') == '1'
     server_url: str = os.getenv("OGK_SERVER_URL", "http://127.0.0.1:8000").rstrip("/")
     device_id: str = os.getenv("OGK_DEVICE_ID", "demo-device-001")
@@ -166,6 +169,9 @@ class TransparentAgent:
         self.last_decision=None
         self.reason_since=None
         self.rollback_seen=False
+        self.apps=WindowsApps()
+        self.app_controller=ApplicationController()
+        self.app_snapshots=[]
         self.visible=lambda:False
         self.lock_adapter=self.windows_lock
 
@@ -200,6 +206,12 @@ class TransparentAgent:
             self.queue.remove(item_id)
         except (OSError, urllib.error.URLError, urllib.error.HTTPError):
             pass
+
+    def queue_app_event(self,event_type,subject):
+        self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':event_type,'subject':subject[:128].lower(),'duration_sec':0,'occurred_at':datetime.now(timezone.utc).isoformat()})
+
+    def scan_apps(self):
+        self.app_snapshots=self.apps.snapshots(self.config.child_windows_user)
 
     def refresh(self) -> None:
         self.client.heartbeat()
@@ -256,12 +268,18 @@ class TransparentAgent:
         self.send_event("agent_started", f"ogk-agent/{__version__}")
         next_sync=0.0
         sync_thread=None
+        app_thread=None
+        next_app_scan=0.0
         while not stop.is_set():
             now=time.monotonic()
             before=sum(self.counter.pending.values())
             self.counter.sample(now,active_session(),foreground_process_name())
             active_delta=max(0,sum(self.counter.pending.values())-before)
             decision=self.time_runtime.tick(time.time(),now,active_delta)
+            rules=(self.time_runtime.policy or {}).get('application_rules',[])
+            if decision['valid'] and self.visible() and rules and now>=next_app_scan and (app_thread is None or not app_thread.is_alive()):
+                app_thread=threading.Thread(target=self.scan_apps,daemon=True);app_thread.start();next_app_scan=now+2
+            self.app_controller.tick(self.app_snapshots,rules,now,username=self.config.child_windows_user,valid=decision['valid'],visible=self.visible(),enabled=self.config.application_enforcement,notify=self.notify,terminate=self.apps.terminate,record=self.queue_app_event)
             for message in decision['notices']:
                 if 'đồng hồ lùi' not in message or not self.rollback_seen: self.notify(message)
             if decision['rollback'] and not self.rollback_seen:
@@ -310,7 +328,7 @@ def main() -> int:
             agent.run_forever()
     except KeyboardInterrupt:
         print("Đã dừng OGK Agent.")
-    except RuntimeError as exc:
+    except (RuntimeError,OSError,urllib.error.URLError,ValueError) as exc:
         print(f"Lỗi: {exc}", file=sys.stderr)
         return 1
     return 0
