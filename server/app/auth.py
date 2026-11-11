@@ -62,8 +62,9 @@ def install_auth(app, templates):
                         return JSONResponse({"detail":"Cần đăng nhập"}, status_code=401)
                     return RedirectResponse("/login", status_code=303)
                 if session.role == "child":
-                    match = re.fullmatch(r"/child-view/(\d+)|/api/children/(\d+)/requests", path)
+                    match = re.fullmatch(r"/child-view/(\d+)|/api/children/(\d+)/(requests|report)", path)
                     allowed = bool(match and int(match.group(1) or match.group(2)) == session.child_id)
+                    if match and match.group(3)=='report' and request.method!='GET': allowed=False
                     if path != "/auth/logout" and not allowed:
                         return JSONResponse({"detail":"Không có quyền truy cập"}, status_code=403)
                 if request.method not in ("GET", "HEAD", "OPTIONS") and not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), request.state.csrf):
@@ -82,7 +83,8 @@ def install_auth(app, templates):
 
     @app.post("/auth/login")
     async def login(request: Request):
-        data = await request.json()
+        try: data = await request.json()
+        except ValueError: return JSONResponse({'detail':'JSON không hợp lệ'},status_code=422)
         if not isinstance(data, dict):
             return JSONResponse({"detail":"Dữ liệu không hợp lệ"}, status_code=422)
         child = str(data.get("role", "parent")) == "child"
@@ -128,14 +130,29 @@ def install_auth(app, templates):
 
     @app.post("/auth/change-password")
     async def change_password(request: Request):
-        data=await request.json()
+        try: data=await request.json()
+        except ValueError: return JSONResponse({'detail':'JSON không hợp lệ'},status_code=422)
+        if not isinstance(data,dict): return JSONResponse({'detail':'Dữ liệu không hợp lệ'},status_code=422)
         password=str(data.get("new_password", ""))
-        if not 10 <= len(password) <= 128:
+        if not 10 <= len(password) <= 128 or len(str(data.get('current_password','')))>128:
             return JSONResponse({"detail":"Mật khẩu mới cần 10–128 ký tự"}, status_code=422)
         with factory() as db:
             account=db.get(LoginAccount,"parent@ogk.local")
+            now=utc_now();key=digest('password-change')
+            attempt=db.get(LoginAttempt,key)
+            if attempt and attempt.locked_until and attempt.locked_until>now:
+                return JSONResponse({'detail':'Tạm khóa đổi mật khẩu 15 phút'},status_code=429)
             if not verify(str(data.get("current_password", "")),account.password_hash):
+                if attempt is None:
+                    attempt=LoginAttempt(key=key,failures=0,started_at=now);db.add(attempt)
+                if now-attempt.started_at>=timedelta(minutes=15): attempt.failures=0;attempt.started_at=now
+                attempt.failures+=1
+                if attempt.failures>=5: attempt.locked_until=now+timedelta(minutes=15)
+                db.commit()
                 return JSONResponse({"detail":"Mật khẩu hiện tại không đúng"},status_code=401)
+            if password==str(data.get('current_password','')):
+                return JSONResponse({'detail':'Mật khẩu mới cần khác mật khẩu hiện tại'},status_code=422)
+            if attempt: db.delete(attempt)
             account.password_hash=password_hash(password)
             db.execute(delete(WebSession).where(WebSession.role=="parent"));db.commit()
         response=JSONResponse({"redirect":"/login"});response.delete_cookie("ogk_session")

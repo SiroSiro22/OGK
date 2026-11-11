@@ -11,7 +11,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
@@ -23,6 +23,7 @@ except ImportError:  # pragma: no cover - handled by the startup message
 
 from . import __version__
 from .active_time import ActiveCounter, active_session, schedule_allows
+from .time_runtime import TimeRuntime
 
 
 StatusCallback = Callable[[str, dict | None], None]
@@ -30,6 +31,7 @@ StatusCallback = Callable[[str, dict | None], None]
 
 @dataclass(frozen=True)
 class AgentConfig:
+    enforcement_enabled: bool = os.getenv('OGK_ENABLE_WINDOWS_ENFORCEMENT','0') == '1'
     server_url: str = os.getenv("OGK_SERVER_URL", "http://127.0.0.1:8000").rstrip("/")
     device_id: str = os.getenv("OGK_DEVICE_ID", "demo-device-001")
     device_token: str = os.getenv("OGK_DEVICE_TOKEN", "demo-device-token")
@@ -49,6 +51,8 @@ class OfflineQueue:
         )
         self.connection.commit()
         self.lock = threading.Lock()
+        self.connection.execute('CREATE TABLE IF NOT EXISTS agent_state (key TEXT PRIMARY KEY,value TEXT NOT NULL)')
+        self.connection.commit()
         # Upgrade legacy queued rows once so every retry keeps the same identity.
         for item_id, encoded in self.connection.execute("SELECT id, payload FROM pending_events").fetchall():
             payload = json.loads(encoded)
@@ -67,6 +71,16 @@ class OfflineQueue:
             )
             self.connection.commit()
             return cursor.lastrowid
+
+    def get_state(self,key,default=None):
+        with self.lock:
+            row=self.connection.execute('SELECT value FROM agent_state WHERE key=?',(key,)).fetchone()
+            return json.loads(row[0]) if row else default
+
+    def set_state(self,key,value):
+        with self.lock:
+            self.connection.execute('INSERT OR REPLACE INTO agent_state(key,value) VALUES (?,?)',(key,json.dumps(value)))
+            self.connection.commit()
 
     def items(self, limit: int = 100) -> list[tuple[int, dict]]:
         with self.lock:
@@ -137,20 +151,38 @@ class TransparentAgent:
         self.config = config or AgentConfig()
         self.client = ApiClient(self.config)
         self.queue = OfflineQueue(self.config.cache_path)
+        credential=self.queue.get_state('credential')
+        if credential:
+            self.config=replace(self.config,device_id=credential['device_id'],device_token=credential['device_token'])
+            self.client=ApiClient(self.config)
         self.callback = callback or (lambda message, policy=None: print(message, flush=True))
         self.policy: dict = {}
         self.last_subject: str | None = None
         self.counter = ActiveCounter()
         self.warning_markers = set()
+        boot=str(int(psutil.boot_time())) if psutil else 'unknown'
+        self.time_runtime=TimeRuntime(self.queue,self.config.device_token,self.config.device_id,boot)
+        if self.time_runtime.policy: self.policy=dict(self.time_runtime.policy)
+        self.last_decision=None
+        self.reason_since=None
+        self.rollback_seen=False
+        self.visible=lambda:False
+        self.lock_adapter=self.windows_lock
+
+    @staticmethod
+    def windows_lock():
+        return sys.platform=='win32' and bool(ctypes.windll.user32.LockWorkStation())
 
     def notify(self, message: str) -> None:
         self.callback(message, self.policy or None)
 
     def flush_queue(self) -> None:
+        deadline=time.monotonic()+2
         for item_id, payload in self.queue.items():
             try:
                 self.client.event(payload)
                 self.queue.remove(item_id)
+                if time.monotonic() >= deadline: break
             except (OSError, urllib.error.URLError, urllib.error.HTTPError):
                 break
 
@@ -171,15 +203,18 @@ class TransparentAgent:
 
     def refresh(self) -> None:
         self.client.heartbeat()
+        incoming=self.client.policy()
+        self.time_runtime.accept(incoming,time.time(),time.monotonic())
+        self.policy = incoming
         self.flush_queue()
-        self.policy = self.client.policy()
 
     def check_policy_notice(self, process_name: str) -> None:
         blocked = set(self.policy.get("blocked_apps", []))
-        out_of_time = self.policy.get("remaining_minutes", 1) <= 0
+        signed=bool(self.policy.get('signature') or self.policy.get('issued_at'))
+        out_of_time = not signed and self.policy.get("remaining_minutes", 1) <= 0
         local = datetime.now(timezone.utc).astimezone(timezone(timedelta(minutes=420)))
         slots = self.policy.get('weekly_slots')
-        outside = bool(slots and not schedule_allows(slots,local))
+        outside = bool(not signed and slots and not schedule_allows(slots,local))
         if process_name in blocked or out_of_time or outside:
             reason = "ứng dụng nằm trong danh sách giới hạn" if process_name in blocked else ("ngoài lịch tuần" if outside else "đã hết thời gian hôm nay")
             marker = f"{process_name}:{reason}"
@@ -189,6 +224,7 @@ class TransparentAgent:
                 self.last_subject = marker
         else:
             self.last_subject = None
+        if signed: return
         remaining=self.policy.get('remaining_minutes',1440)
         for threshold in (10,5,1):
             marker=(local.date().isoformat(),threshold)
@@ -200,17 +236,13 @@ class TransparentAgent:
         try:
             self.refresh()
             process_name = foreground_process_name()
-            for subject, seconds in self.counter.drain():
-                self.send_event('app_usage',subject,seconds)
             self.notify(
                 f"Đã kết nối. Còn {self.policy.get('remaining_minutes', '?')} phút; "
                 f"cache chờ gửi: {self.queue.count()} sự kiện."
             )
             if process_name:
                 self.check_policy_notice(process_name)
-        except (OSError, urllib.error.URLError, urllib.error.HTTPError) as exc:
-            for subject, seconds in self.counter.drain():
-                self.send_event('app_usage',subject,seconds)
+        except (OSError, urllib.error.URLError, urllib.error.HTTPError, ValueError) as exc:
             self.notify(f"Server chưa sẵn sàng; đang dùng cache offline ({type(exc).__name__}).")
 
     def run_forever(self, stop_event: threading.Event | None = None) -> None:
@@ -223,15 +255,36 @@ class TransparentAgent:
         )
         self.send_event("agent_started", f"ogk-agent/{__version__}")
         next_sync=0.0
+        sync_thread=None
         while not stop.is_set():
             now=time.monotonic()
+            before=sum(self.counter.pending.values())
             self.counter.sample(now,active_session(),foreground_process_name())
+            active_delta=max(0,sum(self.counter.pending.values())-before)
+            decision=self.time_runtime.tick(time.time(),now,active_delta)
+            for message in decision['notices']:
+                if 'đồng hồ lùi' not in message or not self.rollback_seen: self.notify(message)
+            if decision['rollback'] and not self.rollback_seen:
+                self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':'policy_notice','subject':'clock_rollback','duration_sec':0,'occurred_at':datetime.now(timezone.utc).isoformat()})
+            self.rollback_seen=decision['rollback']
+            if decision['reason'] and decision['reason']!=self.last_decision:
+                self.reason_since=now
+                self.notify(f"{decision['reason']} · Người đặt: parent@ogk.local · {'khóa opt-in' if self.config.enforcement_enabled else 'preview'}")
+            if not decision['valid'] and self.last_decision!='offline':
+                self.notify('Policy chưa xác minh hoặc cache hết hạn/khác phiên Windows. Không áp hạn chế.')
+            self.last_decision=decision['reason'] if decision['valid'] else 'offline'
+            if decision['reason'] and self.reason_since is not None and now-self.reason_since>=2:
+                self.time_runtime.enforce(decision,self.config.enforcement_enabled,self.visible(),self.lock_adapter)
             if now >= next_sync:
-                self.run_once()
-                next_sync=time.monotonic()+self.config.poll_seconds
+                for subject,seconds in self.counter.drain():
+                    self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':'app_usage','subject':subject,'duration_sec':seconds,'occurred_at':datetime.now(timezone.utc).isoformat()})
+                if sync_thread is None or not sync_thread.is_alive():
+                    sync_thread=threading.Thread(target=self.run_once,daemon=True)
+                    sync_thread.start()
+                next_sync=now+self.config.poll_seconds
             stop.wait(1)
         for subject, seconds in self.counter.drain():
-            self.send_event('app_usage',subject,seconds)
+            self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':'app_usage','subject':subject,'duration_sec':seconds,'occurred_at':datetime.now(timezone.utc).isoformat()})
 
 
 def main() -> int:
@@ -241,9 +294,15 @@ def main() -> int:
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="OGK transparent Windows Agent (lab MVP)")
     parser.add_argument("--once", action="store_true", help="Đồng bộ một lần rồi thoát")
+    parser.add_argument('--pair-code',help='Redeem an eight-character lab pairing code, then exit')
     args = parser.parse_args()
     agent = TransparentAgent()
     try:
+        if args.pair_code:
+            result=agent.client._request('POST','/api/agent/enroll',{'code':args.pair_code.strip().upper()})
+            agent.queue.set_state('credential',result)
+            print('Pairing complete. Restart the visible Agent window. Device: '+result['device_id'])
+            return 0
         if args.once:
             agent.send_event("agent_started", f"ogk-agent/{__version__}")
             agent.run_once()

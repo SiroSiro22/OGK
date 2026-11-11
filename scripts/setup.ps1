@@ -14,13 +14,15 @@ $candidates = @(
 )
 $basePython = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $basePython) {
-    throw "Không tìm thấy Python 3.11+. Hãy cài Python từ python.org và bật pip."
+    throw "Python 3.11+ was not found. Install Python from python.org with pip."
 }
 
 if (-not (Test-Path -LiteralPath $venvPython)) {
     & $basePython -m venv (Join-Path $projectRoot ".venv")
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 & $venvPython -m pip install -r (Join-Path $projectRoot "requirements.txt")
-Write-Host "Đã cài xong môi trường OGK." -ForegroundColor Green
-Write-Host "Chạy server: powershell -ExecutionPolicy Bypass -File .\scripts\run-server.ps1"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Write-Host "OGK setup complete." -ForegroundColor Green
+Write-Host "Start server: powershell -ExecutionPolicy Bypass -File .\scripts\run-server.ps1"
 

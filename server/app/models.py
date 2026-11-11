@@ -21,6 +21,14 @@ class LoginAccount(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
 
 
+class PairingCode(Base):
+    __tablename__ = 'pairing_codes'
+    code_hash: Mapped[str] = mapped_column(String(64),primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime,nullable=True)
+
+
 class WebSession(Base):
     __tablename__ = "web_sessions"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -70,6 +78,7 @@ class Policy(Base):
     daily_limit_minutes: Mapped[int] = mapped_column(Integer, default=120)
     weekend_limit_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     weekly_slots_json: Mapped[str] = mapped_column(Text, default="")
+    version: Mapped[int] = mapped_column(Integer, default=1)
     warning_minutes: Mapped[int] = mapped_column(Integer, default=15)
     allowed_start: Mapped[str] = mapped_column(String(5), default="06:00")
     allowed_end: Mapped[str] = mapped_column(String(5), default="22:00")

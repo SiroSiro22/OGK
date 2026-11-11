@@ -49,6 +49,10 @@
       <div><dt>Lần cuối</dt><dd>{{ device.last_seen_at.strftime('%d/%m %H:%M') if device.last_seen_at else 'Chưa có' }}</dd></div>
       <div><dt>Chế độ</dt><dd>Minh bạch, không chụp màn hình</dd></div>
     </dl>
+    <p>Ghép lại sẽ thay token cũ. Chỉ tạo mã khi bạn đồng ý ghép Agent trên máy lab này.</p>
+    <button type="button" data-device-action="pair-code" data-device-id="{{ device.id }}">Đồng ý và tạo mã ghép</button>
+    <button type="button" data-device-action="revoke" data-device-id="{{ device.id }}">Thu hồi thiết bị</button>
+    <p id="device-result" role="status"></p>
   </article>
 </section>
 

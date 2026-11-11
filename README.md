@@ -19,7 +19,7 @@ MVP đồ án môn Mạng máy tính: ứng dụng minh bạch hỗ trợ phụ 
 - Agent Windows foreground: chỉ lấy process name của cửa sổ foreground, cache offline bằng SQLite và đồng bộ lại khi server hoạt động.
 - Bộ test tự động cho các luồng quan trọng.
 
-MVP cố ý chỉ **cảnh báo** khi vi phạm chính sách; không đóng tiến trình, sửa DNS, khóa máy hay chạy ẩn. Đây là ranh giới an toàn để demo trên máy cá nhân.
+Mặc định Agent chỉ cảnh báo. Có thể bật khóa phiên Windows bằng cờ opt-in trên máy lab; Agent không đóng tiến trình hay sửa DNS. Giao diện Agent phải đang hoạt động mới được phép khóa.
 
 ## Yêu cầu
 
@@ -91,9 +91,32 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
 
 ## Chạy kiểm thử
 
-Bộ test hiện có 22 trường hợp đạt, gồm lịch tuần, quota cuối tuần, biên nửa giờ, active-time mô phỏng một giờ, cảnh báo, mất ACK/gửi lại, nâng cấp cache/DB cũ, timestamp UTC, retention tại biên 90 ngày và đăng nhập/phân quyền. Khi nâng cấp, khởi động lại cả server và Agent: API sự kiện hiện bắt buộc `idempotency_key`; Agent mới tự bổ sung mã cho cache cũ.
+Bộ test hiện có 30 trường hợp đạt, gồm policy HMAC/version/cache/hết hạn, grace/rollback/restart, khóa adapter giả, pairing một lần/hết hạn/revoke, báo cáo chung, lịch tuần, active-time, đồng bộ offline, retention và phân quyền. Khi nâng cấp, khởi động lại cả server và Agent; DB được thêm cột/bảng và cache cũ được nâng cấp.
 
-F1 hiện vẫn preview: chưa có ân hạn/khóa Windows thật, policy offline đã xác minh hoặc chống rollback qua restart. Mẫu active-time nằm trong RAM tới kỳ gửi (~15 giây), có thể mất phần chưa gửi khi crash; số liệu cần được đo trên Windows lab trước nghiệm thu. Lệnh `run-agent-once.ps1` chỉ đồng bộ, không tự cộng thời gian dùng máy. Khi sửa lịch, dùng nút **Áp giờ từ/đến cho cả tuần** để chuyển khung giờ chung thành ma trận; sau đó có thể sửa từng ô. Lịch tuần được lưu có ưu tiên cao hơn khung giờ chung. DB cũ được thêm cột, giữ dữ liệu hiện có.
+F1 có grace 60 giây, counter/grace lưu SQLite qua restart, đồng hồ monotonic và phát hiện rollback không cấp lại quota. Policy có version/HMAC gắn với token thiết bị. Cache đã xác minh dùng tối đa 72 giờ trong cùng phiên boot Windows; cache hết hạn/sai chữ ký hoặc reboot offline thì fail-open. Policy poll mặc định 15 giây; network chạy riêng để bộ đếm không đợi mạng. Khóa chỉ bật bằng lệnh dưới và chỉ khi UI còn heartbeat trong 5 giây. Chưa nghiệm thu khóa/độ chính xác trên Windows thật.
+
+Mẫu active-time chưa gửi có thể mất tối đa khoảng một kỳ poll khi crash, dù tổng quota cục bộ được lưu mỗi tick. Lệnh `run-agent-once.ps1` chỉ đồng bộ. Lịch 7×48 có ưu tiên cao hơn khung giờ chung; dùng nút **Áp giờ từ/đến cho cả tuần** trước khi chỉnh từng ô. Ngày quota và báo cáo chung dùng UTC+7.
+
+## Ghép thiết bị, báo cáo và khóa opt-in
+
+Dashboard có nút **Đồng ý và tạo mã ghép**. Mã gồm 8 ký tự, hết hạn sau 10 phút, dùng một lần. Sau khi tạo, đóng Agent rồi chạy từ thư mục gốc:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\pair-agent.ps1 -Code ABCD2345
+powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1
+```
+
+Thay `ABCD2345` bằng mã đang hiển thị. Token ngẫu nhiên mới thay token cũ, server chỉ lưu hash. Credential lab lưu trong cache SQLite của Agent; chưa được DPAPI/mã hóa. Nút **Thu hồi thiết bị** từ chối token đó cho mọi API Agent. Agent offline có thể còn dùng policy cache đến hết thời hạn, chưa có kênh thu hồi tức thời khi offline.
+
+Phụ huynh và trẻ có cùng bảng báo cáo 7 ngày/top 10 ứng dụng ở cuối trang. Font toàn giao diện dùng Segoe UI/Noto Sans/Arial cài sẵn, không cần webfont.
+
+Chỉ khi kiểm thử trên máy Windows lab được phép, bật khóa thật:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -EnableWindowsEnforcement
+```
+
+Chạy lại không có cờ để trở về preview. Console/one-shot không có UI heartbeat nên không khóa. Giải thích lý do/người đặt được gửi tới UI ít nhất hai giây trước khi thử khóa; khi khóa thành công không lặp cho đến khi điều kiện hạn chế được gỡ.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
@@ -123,7 +146,7 @@ OGK_DEVICE_TOKEN=demo-device-token
 OGK_POLL_SECONDS=15
 ```
 
-Production không được dùng token demo. Cần enrollment một lần, token ngẫu nhiên mạnh, HTTPS, luân chuyển credential và xác thực phụ huynh.
+Production không được dùng token demo. Enrollment lab/thu hồi đã có; vẫn cần HTTPS, rotation định kỳ, DPAPI và nhiều gia đình có ownership tách biệt.
 
 ## Giới hạn và phạm vi an toàn
 

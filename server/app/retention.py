@@ -1,7 +1,7 @@
 """Bounded retention for the local demo database."""
 from datetime import timedelta
 from sqlalchemy import delete, select
-from .models import UsageEvent, EventReceipt, ChildRequest, AuditLog, WebSession, LoginAttempt, utc_now
+from .models import UsageEvent, EventReceipt, ChildRequest, AuditLog, WebSession, LoginAttempt, PairingCode, utc_now
 
 
 def purge_expired(db, now=None):
@@ -14,5 +14,6 @@ def purge_expired(db, now=None):
         counts[label] = db.execute(delete(model).where(column < cutoff)).rowcount
     db.execute(delete(WebSession).where(WebSession.expires_at <= now))
     db.execute(delete(LoginAttempt).where(LoginAttempt.started_at < now-timedelta(minutes=30)))
+    db.execute(delete(PairingCode).where(PairingCode.expires_at <= now))
     db.commit()
     return counts

@@ -83,3 +83,7 @@ class Heartbeat(BaseModel):
     agent_version: str = Field(default="0.1.0", max_length=32)
     status: Literal["online", "degraded"] = "online"
 
+
+class EnrollmentIn(BaseModel):
+    code: str = Field(pattern=r'^[A-Z2-9]{8}$')
+

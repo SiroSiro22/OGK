@@ -10,6 +10,18 @@ const toast = (message, isError = false) => {
 
 const lines = (value) => value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
 
+document.querySelectorAll('[data-device-action]').forEach(button=>button.addEventListener('click',async()=>{
+  button.disabled=true;const output=document.querySelector('#device-result');
+  try{const response=await fetch(`/api/devices/${encodeURIComponent(button.dataset.deviceId)}/${button.dataset.deviceAction}`,{method:'POST'});const data=await response.json();if(!response.ok)throw new Error(data.detail);output.textContent=data.code?`Mã ghép: ${data.code} · hết hạn sau 10 phút, dùng một lần.`:'Đã thu hồi token thiết bị.';}catch(error){output.textContent=error.message;}finally{button.disabled=false;}
+}));
+const sharedReport=document.querySelector('#shared-report');
+if(sharedReport){(async()=>{try{
+  const response=await fetch(`/api/children/${sharedReport.dataset.childId}/report`);const data=await response.json();if(!response.ok)throw new Error(data.detail);
+  document.querySelector('#report-status').textContent=`Tổng: ${Math.floor(data.total_seconds/60)} phút`;
+  for(const day of data.days){const row=document.createElement('tr');for(const value of [day.date,Math.floor(day.duration_sec/60)]){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}document.querySelector('#report-days').append(row);}
+  for(const app of data.top_apps){const row=document.createElement('li');row.textContent=`${app.name}: ${Math.floor(app.duration_sec/60)} phút`;document.querySelector('#report-apps').append(row);}
+}catch(error){document.querySelector('#report-status').textContent=error.message;}})();}
+
 const policyForm = document.getElementById("policy-form");
 if (policyForm) {
   document.querySelector('#apply-daily-window').addEventListener('click',()=>{

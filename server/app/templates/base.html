@@ -25,6 +25,7 @@
   <main class="page-shell">
     {% if request.state.role == 'parent' %}<details class="auth-settings"><summary>Đổi mật khẩu phụ huynh</summary><form id="change-password"><label>Mật khẩu hiện tại<input name="current_password" type="password" autocomplete="current-password" required></label><label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button type="submit">Lưu và đăng xuất các phiên</button><p role="status" id="password-message"></p></form></details>{% endif %}
     {% block content %}{% endblock %}
+    {% if child is defined %}<section class="panel" id="shared-report" data-child-id="{{ child.id }}"><h2>Báo cáo 7 ngày</h2><p>Phụ huynh và trẻ xem cùng nguồn dữ liệu, theo giờ Việt Nam.</p><p id="report-status" role="status">Đang tải…</p><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Số phút</th></tr></thead><tbody id="report-days"></tbody></table></div><h3>10 ứng dụng dùng nhiều nhất</h3><ul id="report-apps"></ul></section>{% endif %}
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="{{ url_for('static', path='/app.js') }}"></script>

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import tkinter as tk
 import webbrowser
 from tkinter import ttk
@@ -16,6 +17,8 @@ class AgentWindow:
         self.root.minsize(480, 330)
         self.config = AgentConfig()
         self.stop_event = threading.Event()
+        self.ui_alive = True
+        self.ui_heartbeat=time.monotonic()
 
         frame = ttk.Frame(self.root, padding=22)
         frame.pack(fill="both", expand=True)
@@ -40,6 +43,8 @@ class AgentWindow:
 
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.agent = TransparentAgent(self.config, self.on_status)
+        self.agent.visible = lambda: self.ui_alive and not self.stop_event.is_set() and time.monotonic()-self.ui_heartbeat<5
+        self.root.after(1000,self.heartbeat)
         threading.Thread(target=self.agent.run_forever, args=(self.stop_event,), daemon=True).start()
 
     def on_status(self, message: str, policy: dict | None) -> None:
@@ -47,6 +52,10 @@ class AgentWindow:
         if policy:
             value = policy.get("remaining_minutes", "?")
             self.root.after(0, self.remaining.set, f"Thời gian còn lại: {value} phút")
+
+    def heartbeat(self):
+        self.ui_heartbeat=time.monotonic()
+        if self.ui_alive: self.root.after(1000,self.heartbeat)
 
     def open_child_view(self) -> None:
         child_id = self.agent.policy.get("child_id", 1)
@@ -56,6 +65,7 @@ class AgentWindow:
         webbrowser.open(self.config.server_url)
 
     def close(self) -> None:
+        self.ui_alive = False
         self.stop_event.set()
         self.root.destroy()
 

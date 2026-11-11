@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 from datetime import timedelta, timezone
 from pathlib import Path
 from typing import Annotated
@@ -10,13 +11,13 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from .database import make_session_factory
-from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, utc_now
-from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision
+from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, PairingCode, utc_now
+from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision, EnrollmentIn
 
 
 APP_VERSION = "0.1.0"
@@ -57,6 +58,8 @@ def extra_minutes(policy: Policy) -> int:
 def policy_payload(policy: Policy) -> dict:
     return {
         "id": policy.id,
+        "version": policy.version,
+        "updated_by": "parent@ogk.local",
         "child_id": policy.child_id,
         "daily_limit_minutes": policy.daily_limit_minutes,
         "weekend_limit_minutes": policy.weekend_limit_minutes if policy.weekend_limit_minutes is not None else policy.daily_limit_minutes,
@@ -368,6 +371,7 @@ def create_app(
         policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
         old = policy_payload(policy)
         policy.daily_limit_minutes = payload.daily_limit_minutes
+        policy.version += 1
         if payload.weekend_limit_minutes is not None:
             policy.weekend_limit_minutes = payload.weekend_limit_minutes
         if payload.weekly_slots is not None:
@@ -439,6 +443,7 @@ def create_app(
                 policy.extra_minutes_today = 0
                 policy.extra_minutes_date = today_key()
             policy.extra_minutes_today += item.requested_minutes
+            policy.version += 1
             policy.updated_at = utc_now()
         new = request_payload(item)
         write_audit(
@@ -483,7 +488,65 @@ def create_app(
         result = policy_payload(policy)
         result["used_minutes_today"] = used
         result["remaining_minutes"] = max(0, result["effective_limit_minutes"] - used)
+        result['used_seconds_today'] = used_today_seconds(db, device.child_id)
+        result['device_id'] = device.id
+        result['issued_at'] = utc_now().isoformat()+'Z'
+        result['valid_until'] = (utc_now()+timedelta(days=3)).isoformat()+'Z'
+        canonical=json.dumps(result,sort_keys=True,separators=(',',':')).encode()
+        result['signature']=hmac.new(x_device_token.encode(),canonical,hashlib.sha256).hexdigest()
         return result
+
+    @app.post('/api/devices/{device_id}/pair-code')
+    def pair_code(device_id: str, db: Db):
+        device=db.get(Device,device_id)
+        if not device: raise HTTPException(404,'Không tìm thấy thiết bị')
+        code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(8))
+        # Only the latest code for a device remains redeemable.
+        from sqlalchemy import delete
+        db.execute(delete(PairingCode).where(PairingCode.device_id==device_id))
+        db.add(PairingCode(code_hash=hashlib.sha256(code.encode()).hexdigest(),device_id=device_id,expires_at=utc_now()+timedelta(minutes=10)))
+        write_audit(db,actor='parent@ogk.local',action='pairing_consent',entity='device',entity_id=device_id)
+        db.commit()
+        return {'code':code,'expires_in_seconds':600}
+
+    @app.post('/api/agent/enroll')
+    def enroll(payload: EnrollmentIn, db: Db):
+        key=hashlib.sha256(payload.code.encode()).hexdigest()
+        row=db.get(PairingCode,key)
+        if not row or row.used_at or row.expires_at<=utc_now():
+            raise HTTPException(401,'Mã ghép không hợp lệ hoặc đã hết hạn')
+        device=db.get(Device,row.device_id)
+        if not device: raise HTTPException(401,'Thiết bị đã bị xóa')
+        claimed=db.execute(update(PairingCode).where(PairingCode.code_hash==key,PairingCode.used_at.is_(None),PairingCode.expires_at>utc_now()).values(used_at=utc_now())).rowcount
+        if claimed!=1:
+            db.rollback();raise HTTPException(401,'Mã ghép đã dùng')
+        token=secrets.token_urlsafe(32)
+        device.token_hash=hashlib.sha256(token.encode()).hexdigest()
+        write_audit(db,actor='agent',action='device_enrolled',entity='device',entity_id=device.id)
+        db.commit()
+        return {'device_id':device.id,'device_token':token}
+
+    @app.post('/api/devices/{device_id}/revoke')
+    def revoke(device_id: str, db: Db):
+        device=db.get(Device,device_id)
+        if not device: raise HTTPException(404,'Không tìm thấy thiết bị')
+        device.token_hash='';device.online=False
+        write_audit(db,actor='parent@ogk.local',action='device_revoked',entity='device',entity_id=device_id)
+        db.commit()
+        return {'ok':True}
+
+    @app.get('/api/children/{child_id}/report')
+    def report(child_id: int,db: Db):
+        get_child_or_404(db,child_id)
+        start=(utc_now()+timedelta(hours=7)).replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(hours=7,days=6)
+        end=start+timedelta(days=7)
+        rows=db.scalars(select(UsageEvent).where(UsageEvent.child_id==child_id,UsageEvent.event_type=='app_usage',UsageEvent.occurred_at>=start,UsageEvent.occurred_at<end)).all()
+        daily=[0]*7;apps={}
+        for row in rows:
+            index=(row.occurred_at-start).days
+            daily[index]+=row.duration_sec
+            apps[row.subject]=apps.get(row.subject,0)+row.duration_sec
+        return {'timezone':'UTC+07:00','days':[{'date':(start+timedelta(days=i,hours=7)).date().isoformat(),'duration_sec':daily[i]} for i in range(7)],'total_seconds':sum(daily),'top_apps':[{'name':name,'duration_sec':seconds} for name,seconds in sorted(apps.items(),key=lambda item:item[1],reverse=True)[:10]]}
 
     @app.post("/api/agent/heartbeat")
     def agent_heartbeat(
@@ -526,6 +589,8 @@ def create_app(
         db.add(event)
         db.flush()
         db.add(EventReceipt(device_id=device.id, idempotency_key=payload.idempotency_key, payload_hash=fingerprint, event_id=event.id))
+        if payload.event_type=='policy_notice' and payload.subject=='clock_rollback':
+            write_audit(db,actor='agent:'+device.id,action='clock_rollback',entity='child',entity_id=device.child_id)
         device.last_seen_at = utc_now()
         device.online = True
         try:
