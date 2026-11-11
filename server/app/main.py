@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import timedelta
+from datetime import timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
@@ -12,9 +12,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from .database import make_session_factory
-from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, utc_now
+from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, utc_now
 from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision
 
 
@@ -178,6 +179,10 @@ def create_app(
 
     from .auth import install_auth
     install_auth(app, TEMPLATES)
+    from .retention import purge_expired
+    with app.state.SessionLocal() as db:
+        purge_expired(db)
+    app.state.retention_day = today_key()
 
     @app.middleware("http")
     async def protect_lab_server(request: Request, call_next):
@@ -187,6 +192,10 @@ def create_app(
                 status_code=403,
                 content={"detail": "MVP chỉ chấp nhận kết nối từ máy cục bộ."},
             )
+        if app.state.retention_day != today_key():
+            with app.state.SessionLocal() as db:
+                purge_expired(db)
+            app.state.retention_day = today_key()
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -320,6 +329,8 @@ def create_app(
                 "used_minutes": used_minutes,
                 "remaining_minutes": max(0, effective - used_minutes),
                 "requests": items,
+                "events": list(db.scalars(select(UsageEvent).where(UsageEvent.child_id == child_id).order_by(UsageEvent.occurred_at.desc()).limit(20))),
+                "audits": list(db.scalars(select(AuditLog).where(AuditLog.entity == "policy", AuditLog.entity_id == str(policy.id)).order_by(AuditLog.created_at.desc()).limit(20))),
             },
         )
 
@@ -474,22 +485,37 @@ def create_app(
         x_device_token: Annotated[str, Header()],
     ) -> dict:
         device = authenticate_device(db, x_device_id, x_device_token)
+        canonical = payload.model_dump(mode="json", exclude={"idempotency_key"})
+        fingerprint = hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        receipt = db.get(EventReceipt, (device.id, payload.idempotency_key))
+        if receipt:
+            if receipt.payload_hash != fingerprint:
+                raise HTTPException(409, "Idempotency key was already used for another payload")
+            return {"accepted": True, "duplicate": True}
         policy = db.scalar(select(Policy).where(Policy.child_id == device.child_id))
-        db.add(
-            UsageEvent(
+        event = UsageEvent(
                 child_id=device.child_id,
                 device_id=device.id,
-                occurred_at=(payload.occurred_at.replace(tzinfo=None) if payload.occurred_at else utc_now()),
+                occurred_at=(payload.occurred_at.astimezone(timezone.utc).replace(tzinfo=None) if payload.occurred_at and payload.occurred_at.tzinfo else (payload.occurred_at or utc_now())),
                 event_type=payload.event_type,
                 subject=payload.subject.strip().lower(),
                 duration_sec=payload.duration_sec,
                 policy_id=policy.id,
             )
-        )
+        db.add(event)
+        db.flush()
+        db.add(EventReceipt(device_id=device.id, idempotency_key=payload.idempotency_key, payload_hash=fingerprint, event_id=event.id))
         device.last_seen_at = utc_now()
         device.online = True
-        db.commit()
-        return {"accepted": True}
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            receipt = db.get(EventReceipt, (x_device_id, payload.idempotency_key))
+            if receipt and receipt.payload_hash == fingerprint:
+                return {"accepted": True, "duplicate": True}
+            raise HTTPException(409, "Event receipt conflict")
+        return {"accepted": True, "duplicate": False}
 
     return app
 

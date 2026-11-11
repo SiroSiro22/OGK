@@ -71,7 +71,7 @@ def test_agent_auth_heartbeat_policy_and_event(client):
     event = client.post(
         "/api/agent/events",
         headers=DEVICE_HEADERS,
-        json={"event_type": "app_usage", "subject": "code.exe", "duration_sec": 15},
+        json={"idempotency_key":"test-event-000001", "event_type": "app_usage", "subject": "code.exe", "duration_sec": 15},
     )
     assert event.status_code == 202
 

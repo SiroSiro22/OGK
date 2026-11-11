@@ -59,5 +59,7 @@
     <div><h3>Luôn được phép</h3>{% for item in policy.safe_domains %}<span class="chip safe">{{ item }}</span>{% endfor %}</div>
   </div>
 </section>
+<section class="panel"><h2>Hoạt động được ghi nhận</h2><p>Chỉ gồm tên ứng dụng, thời điểm và thời lượng; con xem cùng nguồn dữ liệu với phụ huynh.</p>{% for event in events %}<p>{{ event.occurred_at.strftime('%d/%m %H:%M') }} UTC · {{ event.subject }} · {{ event.duration_sec }} giây</p>{% else %}<p>Chưa có hoạt động.</p>{% endfor %}</section>
+<section class="panel"><h2>Lịch sử thay đổi luật</h2>{% for audit in audits %}<details><summary>{{ audit.created_at.strftime('%d/%m %H:%M') }} UTC · {{ audit.actor }} · {{ audit.action }}</summary><p>Trước: {{ audit.old_value_json }}</p><p>Sau: {{ audit.new_value_json }}</p></details>{% else %}<p>Chưa có thay đổi luật.</p>{% endfor %}</section>
 {% endblock %}
 

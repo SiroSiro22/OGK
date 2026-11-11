@@ -19,7 +19,8 @@ def test_offline_queue_round_trip(tmp_path):
     queue.put(payload)
     assert queue.count() == 1
     item_id, saved = queue.items()[0]
-    assert saved == payload
+    assert {key: value for key, value in saved.items() if key != 'idempotency_key'} == payload
+    assert len(saved['idempotency_key']) == 32
     queue.remove(item_id)
     assert queue.count() == 0
 

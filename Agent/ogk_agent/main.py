@@ -10,6 +10,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,14 +48,24 @@ class OfflineQueue:
         )
         self.connection.commit()
         self.lock = threading.Lock()
+        # Upgrade legacy queued rows once so every retry keeps the same identity.
+        for item_id, encoded in self.connection.execute("SELECT id, payload FROM pending_events").fetchall():
+            payload = json.loads(encoded)
+            if "idempotency_key" not in payload:
+                payload["idempotency_key"] = uuid.uuid4().hex
+                self.connection.execute("UPDATE pending_events SET payload=? WHERE id=?", (json.dumps(payload, ensure_ascii=False), item_id))
+        self.connection.commit()
 
-    def put(self, payload: dict) -> None:
+    def put(self, payload: dict) -> int:
+        payload = dict(payload)
+        payload.setdefault("idempotency_key", uuid.uuid4().hex)
         with self.lock:
-            self.connection.execute(
+            cursor = self.connection.execute(
                 "INSERT INTO pending_events(payload, created_at) VALUES (?, ?)",
                 (json.dumps(payload, ensure_ascii=False), datetime.now(timezone.utc).isoformat()),
             )
             self.connection.commit()
+            return cursor.lastrowid
 
     def items(self, limit: int = 100) -> list[tuple[int, dict]]:
         with self.lock:
@@ -142,15 +153,18 @@ class TransparentAgent:
 
     def send_event(self, event_type: str, subject: str, duration_sec: int = 0) -> None:
         payload = {
+            "idempotency_key": uuid.uuid4().hex,
             "event_type": event_type,
             "subject": subject[:128],
             "duration_sec": max(0, min(duration_sec, 3600)),
             "occurred_at": datetime.now(timezone.utc).isoformat(),
         }
+        item_id = self.queue.put(payload)
         try:
             self.client.event(payload)
+            self.queue.remove(item_id)
         except (OSError, urllib.error.URLError, urllib.error.HTTPError):
-            self.queue.put(payload)
+            pass
 
     def refresh(self) -> None:
         self.client.heartbeat()

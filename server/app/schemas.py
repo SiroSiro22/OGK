@@ -63,6 +63,7 @@ class RequestDecision(BaseModel):
 
 
 class AgentEvent(BaseModel):
+    idempotency_key: str = Field(min_length=16, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     event_type: Literal["app_usage", "policy_notice", "agent_started"]
     subject: str = Field(min_length=1, max_length=128)
     duration_sec: int = Field(default=0, ge=0, le=3600)

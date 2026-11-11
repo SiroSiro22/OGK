@@ -94,6 +94,14 @@ class UsageEvent(Base):
     policy_id: Mapped[int | None] = mapped_column(ForeignKey("policies.id"), nullable=True)
 
 
+class EventReceipt(Base):
+    __tablename__ = "event_receipts"
+    device_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    event_id: Mapped[int] = mapped_column(ForeignKey("usage_events.id"), unique=True)
+
+
 class ChildRequest(Base):
     __tablename__ = "child_requests"
 

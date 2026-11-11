@@ -4,6 +4,9 @@ MVP đồ án môn Mạng máy tính: ứng dụng minh bạch hỗ trợ phụ 
 
 ## Chức năng đã có
 
+- Đồng bộ offline chống trùng: ghi queue trước khi gửi, giữ mã qua restart, receipt server và từ chối nội dung xung đột.
+- Retention 90 ngày khi khởi động/request đầu ngày UTC; trẻ xem hoạt động và lịch sử đổi luật cùng nguồn dữ liệu phụ huynh.
+
 - Đăng nhập phụ huynh/trẻ, phiên 12 giờ, CSRF, giới hạn 5 lần sai/15 phút và đổi mật khẩu thu hồi phiên.
 
 - Dashboard phụ huynh: tổng quan, biểu đồ 7 ngày, sửa quota/khung giờ, rule ứng dụng/tên miền, duyệt yêu cầu và xem audit.
@@ -84,6 +87,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
 7. Dừng server, chạy Agent để tạo cache offline; bật lại server để Agent gửi hàng đợi.
 
 ## Chạy kiểm thử
+
+Bộ test hiện có 15 trường hợp đạt, gồm mất ACK/gửi lại, nâng cấp cache cũ, timestamp UTC, retention tại biên 90 ngày và các luồng đăng nhập/phân quyền. Khi nâng cấp, khởi động lại cả server và Agent: API sự kiện hiện bắt buộc `idempotency_key`; Agent mới tự bổ sung mã cho cache cũ.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1

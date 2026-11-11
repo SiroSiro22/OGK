@@ -23,7 +23,11 @@ Với sự kiện `app_usage`, `subject` chỉ là process name đã chuẩn hó
 
 Mục tiêu production là tự động xóa sự kiện, yêu cầu và audit quá 90 ngày. Xóa hồ sơ phải xóa dữ liệu server, thu hồi token và gửi lệnh xóa cache tới Agent khi kết nối lại.
 
-MVP hiện tại chưa có tác vụ retention và chưa đồng bộ xóa cache offline từ xa. Vì vậy không được dùng dữ liệu thật và không được mô tả bản MVP là đã đáp ứng đầy đủ quy trình xóa.
+Server dọn sự kiện, yêu cầu và audit cũ hơn 90 ngày khi khởi động và ở request đầu tiên của mỗi ngày UTC. Receipt chống trùng được dọn cùng sự kiện tương ứng; bản ghi đúng biên 90 ngày được giữ. Khi server dừng thì không có tác vụ dọn chạy nền. Chưa đồng bộ xóa cache offline từ xa nên chưa đáp ứng đầy đủ quy trình xóa.
+
+Đồng bộ sự kiện dùng mã ngẫu nhiên `idempotency_key` và receipt (device ID, mã sự kiện, hash payload, event ID) để không cộng trùng khi gửi lại. Mã không chứa nội dung hoặc định danh cá nhân bổ sung. Agent ghi hàng đợi SQLite trước khi gửi, chỉ xóa sau khi nhận ACK; hàng đợi chưa mã hóa và chưa có retention tự động.
+
+Đăng nhập lưu hash scrypt của mật khẩu/PIN, hash session, vai trò và thời hạn 12 giờ. Throttle lưu hash định danh/IP, số lần sai và thời hạn khóa; bản ghi cũ được dọn cùng lượt maintenance sau ít nhất 30 phút. Đổi mật khẩu thu hồi mọi phiên phụ huynh.
 
 ## Biện pháp hiện có
 
@@ -34,9 +38,9 @@ MVP hiện tại chưa có tác vụ retention và chưa đồng bộ xóa cache
 
 ## Còn thiếu trước production
 
-- HTTPS và xác thực phụ huynh.
+- HTTPS; đăng nhập phụ huynh/trẻ hiện có nhưng chỉ phục vụ một gia đình lab.
 - Enrollment/rotation/revocation credential hoàn chỉnh.
 - Mã hóa và quyền truy cập file cache/database phù hợp trên Windows.
-- Tác vụ retention tự động, export và xóa dữ liệu có xác nhận.
+- Export và xóa dữ liệu có xác nhận server/cache; kiểm chứng retention khi chạy lâu dài.
 - Quy trình đồng thuận, ứng phó sự cố và kiểm thử bảo mật.
 
