@@ -28,19 +28,23 @@ def migrate_sensitive_text(engine):
     with engine.begin() as connection:
         legacy=connection.execute(text("SELECT value FROM app_settings WHERE key='encryption_v1'")).first() is None
         commands_legacy=connection.execute(text("SELECT value FROM app_settings WHERE key='encryption_v2'")).first() is None
-        for table,columns in FIELDS.items():
+        ip_legacy=connection.execute(text("SELECT value FROM app_settings WHERE key='encryption_v3'")).first() is None
+        fields={table:list(columns) for table,columns in FIELDS.items()}
+        fields['audit_logs'].append('source_ip')
+        for table,columns in fields.items():
             rows=connection.execute(text('SELECT id,'+','.join(columns)+' FROM '+table)).mappings().all()
             for row in rows:
                 for column in columns:
                     value=row[column]
                     if value is None:continue
                     context=table+'.'+column
-                    upgrade=legacy or (table=='device_commands' and commands_legacy)
+                    upgrade=legacy or (table=='device_commands' and commands_legacy) or (table=='audit_logs' and column=='source_ip' and ip_legacy)
                     plaintext=cipher().decode(value,context,legacy=upgrade)
                     if upgrade:connection.execute(text(f'UPDATE {table} SET {column}=:value WHERE id=:id'),{'value':cipher().encode(plaintext,context),'id':row['id']})
         if legacy:connection.execute(text("INSERT INTO app_settings(key,value) VALUES ('encryption_v1','1')"))
         if commands_legacy:connection.execute(text("INSERT INTO app_settings(key,value) VALUES ('encryption_v2','1')"))
-    if legacy or commands_legacy:
+        if ip_legacy:connection.execute(text("INSERT INTO app_settings(key,value) VALUES ('encryption_v3','1')"))
+    if legacy or commands_legacy or ip_legacy:
         with engine.connect() as connection:
             connection.exec_driver_sql('PRAGMA secure_delete=ON')
             connection.exec_driver_sql('VACUUM')

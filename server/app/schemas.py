@@ -40,8 +40,8 @@ class PolicyUpdate(BaseModel):
             raise ValueError('Nhóm miền không hợp lệ')
         return value
     application_rules: list[ApplicationRule] | None = Field(default=None,max_length=100)
-    daily_limit_minutes: int = Field(ge=15, le=1440)
-    weekend_limit_minutes: int | None = Field(default=None, ge=15, le=1440)
+    daily_limit_minutes: int = Field(ge=1, le=1440)
+    weekend_limit_minutes: int | None = Field(default=None, ge=1, le=1440)
     weekly_slots: list[list[StrictBool]] | None = None
 
     @field_validator("weekly_slots")
@@ -124,10 +124,13 @@ class AgentEvent(BaseModel):
 class Heartbeat(BaseModel):
     agent_version: str = Field(default="0.1.0", max_length=32)
     status: Literal["online", "degraded"] = "online"
+    used_seconds_today: int = Field(default=0,ge=0,le=172800)
+    policy_version: int = Field(default=0,ge=0)
 
 
 class EnrollmentIn(BaseModel):
     code: str = Field(pattern=r'^[A-Z2-9]{8}$')
+    fingerprint: str = Field(default='',pattern=r'^([a-f0-9]{64})?$')
 
 
 class RefreshIn(BaseModel):
@@ -188,6 +191,11 @@ class EventEnvelope(BaseModel):
     model_config=ConfigDict(extra='forbid')
     idempotency_key:str=Field(min_length=16,max_length=80,pattern=r'^[A-Za-z0-9_-]+$')
     event:BusinessEvent
+
+
+class EventBatch(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    items:list[EventEnvelope]=Field(min_length=1,max_length=50)
 
 
 class DiagnosticIn(BaseModel):

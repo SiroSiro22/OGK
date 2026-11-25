@@ -12,7 +12,7 @@ from ogk_agent.main import AgentConfig, TransparentAgent
 
 
 class AgentWindow:
-    def __init__(self) -> None:
+    def __init__(self,agent_factory=TransparentAgent) -> None:
         self.root = tk.Tk()
         self.root.title("OGK Agent — đang hoạt động công khai")
         self.root.geometry("520x360")
@@ -47,12 +47,21 @@ class AgentWindow:
         ttk.Button(buttons, text="Mở dashboard phụ huynh", command=self.open_dashboard).pack(side="left")
 
         self.root.protocol("WM_DELETE_WINDOW", self.close)
-        self.agent = TransparentAgent(self.config, self.on_status)
+        self.agent = agent_factory(self.config, self.on_status)
         self.start_tray()
         self.agent.visible = lambda: self.tray_ready and self.ui_alive and not self.stop_event.is_set() and time.monotonic()-self.ui_heartbeat<5
         self.root.after(1000,self.heartbeat)
         self.worker=threading.Thread(target=self.agent.run_forever,args=(self.stop_event,),daemon=True)
-        self.worker.start()
+        self.start_deadline=time.monotonic()+5
+        self.root.after(100,self.start_worker)
+
+    def start_worker(self):
+        if self.tray_ready:
+            self.worker.start()
+        elif time.monotonic()<self.start_deadline:
+            self.root.after(100,self.start_worker)
+        else:
+            self.close()
 
     def start_tray(self):
         if sys.platform!='win32':
@@ -83,7 +92,10 @@ class AgentWindow:
         self.enqueue('status',(message,policy))
 
     def heartbeat(self):
+        if self.worker.is_alive() and not self.tray_ready:
+            self.close();return
         self.ui_heartbeat=time.monotonic()
+        if hasattr(self.agent,'perform_ui_actions'):self.agent.perform_ui_actions()
         for _ in range(30):
             try:kind,value=self.messages.get_nowait()
             except queue.Empty:break
@@ -95,14 +107,14 @@ class AgentWindow:
                 if self.tray_ready and any(marker in message for marker in ('Còn không quá','ân hạn','Ngoài lịch','Ứng dụng','bị hạn chế','đồng hồ lùi')):
                     try:self.tray_icon.notify(message,'OGK · Trạng thái và lý do')
                     except Exception:self.tray_ready=False
-        if self.ui_alive: self.root.after(1000,self.heartbeat)
+        if self.ui_alive: self.root.after(100,self.heartbeat)
 
     def open_child_view(self) -> None:
         child_id = self.agent.policy.get("child_id", 1)
-        webbrowser.open(f"{self.config.server_url}/child-view/{child_id}")
+        webbrowser.open(f"{self.agent.config.server_url}/child-view/{child_id}")
 
     def open_dashboard(self) -> None:
-        webbrowser.open(self.config.server_url)
+        webbrowser.open(self.agent.config.server_url)
 
     def close(self) -> None:
         self.ui_alive = False

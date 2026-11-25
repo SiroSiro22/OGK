@@ -86,6 +86,13 @@ class OfflineQueue:
         self.connection.commit()
         if legacy: self.connection.execute('VACUUM')
         self.erased=bool(self.get_state('erased',False))
+        self.purge_expired()
+
+    def purge_expired(self,now=None):
+        cutoff=((now or datetime.now(timezone.utc))-timedelta(days=90)).isoformat()
+        with self.lock:
+            self.connection.execute('DELETE FROM pending_events WHERE julianday(created_at)<julianday(?)',(cutoff,))
+            self.connection.commit()
 
     def put(self, payload: dict) -> int:
         payload = dict(payload)
@@ -176,7 +183,7 @@ class ApiClient:
 
     def heartbeat(self) -> dict:
         return self._request(
-            "POST", "/api/agent/heartbeat", {"agent_version": __version__, "status": "online"}
+            "POST", "/api/agent/heartbeat", {"agent_version": __version__, "status": "online",**getattr(self,'heartbeat_state',{})}
         )
 
     def event(self, payload: dict) -> dict:
@@ -184,9 +191,16 @@ class ApiClient:
         if kind in ('agent_started','policy_notice'):
             diagnostic_kind='agent_started' if kind=='agent_started' else ('clock_rollback' if payload['subject']=='clock_rollback' else 'preview_notice')
             return self._request('POST','/api/agent/diagnostics',{'idempotency_key':payload['idempotency_key'],'kind':diagnostic_kind,'subject':payload['subject']})
+        return self._request('POST','/api/agent/events/v2',self.envelope(payload))
+
+    def envelope(self,payload):
         if not self.policy_metadata: raise urllib.error.URLError('Policy metadata is required before uploading events')
+        kind=payload['event_type']
         business={'ts':payload['occurred_at'],'device_id':self.config.device_id,'child_id':self.policy_metadata['child_id'],'type':'app_stop' if kind=='app_usage' else kind,'subject':payload['subject'],'duration_sec':payload['duration_sec'],'policy_id':self.policy_metadata['id']}
-        return self._request('POST','/api/agent/events/v2',{'idempotency_key':payload['idempotency_key'],'event':business})
+        return {'idempotency_key':payload['idempotency_key'],'event':business}
+
+    def events_batch(self,payloads):
+        return self._request('POST','/api/agent/events/batch',{'items':[self.envelope(payload) for payload in payloads]})
 
 
 def foreground_process_name() -> str | None:
@@ -194,7 +208,12 @@ def foreground_process_name() -> str | None:
     if sys.platform != "win32" or psutil is None:
         return None
     try:
-        hwnd = ctypes.windll.user32.GetForegroundWindow()
+        from ctypes import wintypes
+        user32=ctypes.windll.user32
+        user32.GetForegroundWindow.restype=wintypes.HWND
+        user32.GetWindowThreadProcessId.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype=wintypes.DWORD
+        hwnd = user32.GetForegroundWindow()
         pid = ctypes.c_ulong()
         ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         if not pid.value:
@@ -233,30 +252,57 @@ class TransparentAgent:
         if self.queue.erased:
             self.erased_event.set();self.time_runtime.suspend_deleted()
         self.client.on_credentials=self.credentials_rotated
+        self.last_heartbeat=float('-inf')
+        self.visible=lambda:False
+        self.lock_adapter=self.windows_lock
+        self.session_probe=lambda:(active_session(),foreground_process_name())
 
     def credentials_rotated(self,result):
         if self.erased_event.is_set():return
+        previous=self.queue.get_state('credential',{})
+        if previous.get('fingerprint'):result['fingerprint']=previous['fingerprint']
         self.config=self.client.config
         self.queue.set_state('credential',result)
-        self.visible=lambda:False
-        self.lock_adapter=self.windows_lock
+
+    def enrollment_payload(self,code):
+        credential=self.queue.get_state('credential',{})
+        fingerprint=credential.get('fingerprint') or self.queue.get_state('installation_fingerprint')
+        if not fingerprint:
+            fingerprint=hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+            self.queue.set_state('installation_fingerprint',fingerprint)
+        return {'code':code.strip().upper(),'fingerprint':fingerprint}
 
     @staticmethod
     def windows_lock():
-        return sys.platform=='win32' and bool(ctypes.windll.user32.LockWorkStation())
+        if sys.platform!='win32':return False
+        from ctypes import wintypes
+        lock=ctypes.windll.user32.LockWorkStation
+        lock.argtypes=[];lock.restype=wintypes.BOOL
+        return bool(lock())
 
     def notify(self, message: str) -> None:
         self.callback(message, self.policy or None)
 
     def flush_queue(self) -> None:
+        self.queue.purge_expired()
         deadline=time.monotonic()+2
-        for item_id, payload in self.queue.items():
+        batch=[]
+        for item_id, payload in self.queue.items(50):
+            if payload['event_type'] not in ('agent_started','policy_notice'):
+                batch.append((item_id,payload));continue
             try:
                 self.client.event(payload)
                 self.queue.remove(item_id)
                 if time.monotonic() >= deadline: break
             except (OSError, urllib.error.URLError, urllib.error.HTTPError):
                 break
+        if batch:
+            try:
+                response=self.client.events_batch([payload for _,payload in batch])
+                accepted=set(response['accepted_keys'])
+                for item_id,payload in batch:
+                    if payload['idempotency_key'] in accepted:self.queue.remove(item_id)
+            except (OSError,ValueError,KeyError,urllib.error.URLError):pass
 
     def send_event(self, event_type: str, subject: str, duration_sec: int = 0) -> None:
         if self.erased_event.is_set(): return
@@ -309,7 +355,11 @@ class TransparentAgent:
 
     def refresh(self) -> None:
         if self.delete_if_requested(): return
-        try:self.client.heartbeat()
+        self.client.heartbeat_state={'used_seconds_today':int(self.time_runtime.state['used']),'policy_version':int(self.policy.get('version',0))}
+        try:
+            if time.monotonic()-self.last_heartbeat>=60:
+                self.client.heartbeat();self.last_heartbeat=time.monotonic()
+            incoming=self.client.policy()
         except ApiHTTPError as exc:
             if exc.status==401:
                 with self.time_runtime.mutex:
@@ -317,7 +367,6 @@ class TransparentAgent:
                     self.queue.set_state('signed_policy',None)
                 self.policy={}
             raise
-        incoming=self.client.policy()
         self.time_runtime.accept(incoming,time.time(),time.monotonic())
         self.policy = incoming
         self.flush_queue()
@@ -391,7 +440,7 @@ class TransparentAgent:
                     sync_thread=threading.Thread(target=self.run_once,daemon=True);sync_thread.start();next_sync=now+self.config.poll_seconds
                 stop.wait(1);continue
             before=sum(self.counter.pending.values())
-            active=active_session();subject=foreground_process_name()
+            active,subject=self.session_probe()
             self.counter.sample(now,active,subject)
             if active and subject and subject!=previous_event_subject:self.queue_app_event('app_start',subject)
             previous_event_subject=subject if active else None
@@ -417,6 +466,7 @@ class TransparentAgent:
             if decision['reason'] and self.reason_since is not None and now-self.reason_since>=2:
                 if self.time_runtime.enforce(decision,self.config.enforcement_enabled,self.visible(),self.lock_adapter):self.queue_app_event('locked','')
             if now >= next_sync:
+                self.queue.purge_expired()
                 for subject,seconds in self.counter.drain():
                     self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':'app_usage','subject':subject,'duration_sec':seconds,'occurred_at':datetime.now(timezone.utc).isoformat()})
                 if sync_thread is None or not sync_thread.is_alive():
@@ -443,7 +493,7 @@ def main() -> int:
     try:
         if args.pair_code:
             if agent.queue.get_state('deletion_receipt'): agent.delete_if_requested()
-            result=agent.client._request('POST','/api/agent/enroll',{'code':args.pair_code.strip().upper()})
+            result=agent.client._request('POST','/api/agent/enroll',agent.enrollment_payload(args.pair_code))
             agent.queue.enroll(result,current_device_id=agent.config.device_id)
             print('Pairing complete. Restart the visible Agent window. Device: '+result['device_id'])
             return 0

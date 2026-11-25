@@ -33,7 +33,7 @@ def classification(path=None):
 def decide_domain(host,policy,categories,valid=True):
     host=normalize(host)
     if not valid: return 'allow','Policy chưa xác minh hoặc hết hạn'
-    if any(matches(host,normalize(domain)) for domain in PERMANENT_ALLOW | set(policy.get('safe_domains',[]))):
+    if any(matches(host,normalize(domain)) for domain in PERMANENT_ALLOW | set(policy.get('permanent_safe_domains',[])) | set(policy.get('safe_domains',[]))):
         return 'allow','Miền luôn được phép'
     if any(matches(host,normalize(domain)) for domain in policy.get('blocked_domains',[])):
         return 'block','Luật miền của phụ huynh'

@@ -8,14 +8,16 @@ OGK dùng cho lab có đồng thuận, chưa nghiệm thu triển khai với d�
 | Quota, lịch, rule, lý do/người đặt | Minh bạch và thực thi | Policy hiện tại; lịch sử tối đa 90 ngày |
 | Sự kiện tối thiểu | Báo cáo sử dụng | Tối đa 90 ngày; parent và trẻ đúng hồ sơ |
 | Yêu cầu và phản hồi | Thêm giờ/báo chặn nhầm | Tối đa 90 ngày; parent và trẻ đúng hồ sơ |
-| Audit/diagnostics/command ACK | Giải thích, chống trùng, xử lý lỗi | Tối đa 90 ngày; không chứa mật khẩu/PIN/token gốc |
+| Audit/diagnostics/command ACK, IP nguồn | Giải thích ai/lúc nào/từ đâu thay luật, chống trùng, xử lý lỗi | Tối đa 90 ngày; không chứa mật khẩu/PIN/token gốc |
 | Hash mật khẩu/PIN, session, access/refresh/cleanup token | Xác thực | Theo thời hạn/thu hồi; không hiển thị credential |
-| Mã ghép và hash IP trong throttle | Ghép một lần, giới hạn thử sai | Mã ghép 10 phút; throttle dọn sau cửa sổ kiểm soát |
+| Fingerprint cài đặt dạng ngẫu nhiên/hash, mã ghép và hash IP trong throttle | Ghép một lần, giới hạn thử sai | Mã ghép 10 phút; throttle dọn sau cửa sổ kiểm soát |
 | Receipt xóa tối thiểu | Giao lệnh xóa/ACK offline | Pending tới reconnect; hoàn tất giữ tối đa 90 ngày |
 
 ## Dữ liệu sự kiện
 
 Agent mới gửi event v2 đúng bảy trường: ts, device_id, child_id, type, subject, duration_sec, policy_id. Idempotency key nằm ngoài event. Các loại nghiệp vụ: app_start, app_stop, domain_query, blocked_app, blocked_domain, quota_warning, locked, unlock_request, override_granted. Chỉ app_stop mang khoảng active-time; server ánh xạ sang app_usage nội bộ để báo cáo tương thích.
+
+Đồng bộ nghiệp vụ theo lô tối đa 50 envelope trong một transaction; key trùng cùng nội dung không cộng lại, xung đột rollback cả lô. Heartbeat 60 giây mang quota đã dùng/version; các trường này nằm ngoài schema sự kiện.
 
 Subject ứng dụng chỉ là tên executable, không có đường dẫn. DNS rút gọn hai nhãn cuối và lấy mẫu tối đa một lượt/miền/loại/phút, không phải tổng truy vấn; chưa dùng Public Suffix List nên co.uk có thể bị gộp. Query thô chỉ xử lý trong RAM, không lưu raw packet; logger DNS đã tắt. Diagnostic agent_started/preview_notice/clock_rollback đi endpoint riêng, không thêm trường vào event.
 
@@ -38,11 +40,27 @@ Thiết bị enrollment nhận access 15 phút, refresh 30 ngày xoay một lầ
 - Khóa được DPAPI current-user bảo vệ. Giữ .local/server-data.key.dpapi, khóa policy và sidecar cache cùng DB. Không commit khóa. Thay tài khoản/máy hoặc xóa khóa có thể làm mất khả năng giải mã.
 - Chuyển đổi plaintext cũ chỉ diễn ra một lần có marker; sửa ciphertext/đưa plaintext vào sau đó bị từ chối.
 
-DPAPI current-user không chống chương trình chạy cùng tài khoản Windows hoặc người có quyền administrator. Windows Service/SYSTEM, IPC ACL và kiểm chứng quyền file triển khai còn thiếu. Chứng thư lab không tự được cài vào trust store; private key TLS giữ trên server.
+Foreground dùng DPAPI current-user. Chế độ Service dùng DPAPI dưới SYSTEM và ACL chỉ SYSTEM/Administrators ghi code/config/cache; tray tiêu chuẩn chỉ đọc token IPC ở nhánh ui riêng. Chưa nghiệm thu SCM/effective access thực. IPC token cho phép tài khoản trẻ gửi metadata phiên, không chứng minh chống giả lập sensor bởi chính user; administrator vẫn có thể can thiệp. Chứng thư lab không tự được cài vào trust store; private key TLS giữ trên server.
+
+Fingerprint enrollment là mã ngẫu nhiên theo lần cài, không đọc serial ổ đĩa/MAC hoặc định danh phần cứng. Server chỉ lưu hash và xóa cùng thiết bị. Audit IP lấy từ peer kết nối, không tin X-Forwarded-For; dữ liệu lịch sử trước nâng cấp ghi unknown-before-upgrade. Không dùng proxy headers từ mạng không tin cậy. IP được mã hóa và giữ cùng retention audit 90 ngày.
+
+Service/tray trao đổi tên executable, active/visible flag, sequence và ACK qua loopback; không chuyển URL, nội dung hoặc credential server sang UI. Worker chưa khởi động trước tray và tự dừng khi mất tray/heartbeat. Xem [Service lab](report/windows-service.md).
 
 ## Retention, export và xóa
 
-Server dọn sự kiện/receipt, yêu cầu, audit, diagnostics và lệnh quá 90 ngày lúc khởi động và request đầu ngày UTC. Biên đúng 90 ngày được giữ; server dừng không có maintenance. Queue offline mã hóa nhưng chưa có retention theo tuổi: còn giữ tới ACK hoặc xóa hồ sơ.
+Server dọn sự kiện/receipt, yêu cầu, audit, diagnostics và lệnh quá 90 ngày lúc khởi động và request đầu ngày UTC. Biên đúng 90 ngày được giữ; server dừng không có maintenance. Queue offline mã hóa được dọn sau 90 ngày theo thời điểm đưa vào queue lúc khởi động và mỗi kỳ sync, kể cả khi mất mạng; giữ đúng biên. State quota/credential không phải lịch sử sự kiện, giữ tới thay/xóa hồ sơ.
+
+Giới hạn request theo peer IP dùng bucket trong RAM (burst 300, nạp lại 5/giây, tối đa 2048 bucket), chỉ giữ hash IP, mất khi restart. Throttle đăng nhập/ghép/đổi mật khẩu riêng vẫn áp dụng. Script server tắt proxy headers để peer IP không bị thay bằng X-Forwarded-For từ client.
+
+| Trường event v2 | Mục đích | Thời hạn | Ai xem |
+|---|---|---|---|
+| ts | Sắp thứ tự và gom báo cáo theo ngày | 90 ngày | Parent và trẻ đúng hồ sơ |
+| device_id | Gắn sự kiện với máy đã ghép | 90 ngày | Parent và trẻ đúng hồ sơ |
+| child_id | Phân quyền và báo cáo hồ sơ | 90 ngày | Parent và trẻ đúng hồ sơ |
+| type | Phân biệt sử dụng/chặn/yêu cầu/thưởng giờ | 90 ngày | Parent và trẻ đúng hồ sơ |
+| subject | Tên executable hoặc miền rút gọn; trống cho sự kiện trạng thái | 90 ngày | Parent và trẻ đúng hồ sơ |
+| duration_sec | Khoảng active-time của app_stop; loại khác bằng 0 | 90 ngày | Parent và trẻ đúng hồ sơ |
+| policy_id | Giải thích luật liên quan lúc ghi nhận | 90 ngày | Parent và trẻ đúng hồ sơ |
 
 Export parent tải JSON hồ sơ/policy/báo cáo tổng hợp bảy ngày, không xuất credential; không phải bản dump toàn bộ lịch sử.
 

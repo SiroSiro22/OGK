@@ -83,6 +83,7 @@ class Child(Base):
 
 class Device(Base):
     __tablename__ = "devices"
+    fingerprint_hash: Mapped[str] = mapped_column(String(64),default='')
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), index=True)
@@ -180,6 +181,7 @@ class AuditLog(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     actor: Mapped[str] = mapped_column(EncryptedText('audit_logs.actor'))
+    source_ip: Mapped[str] = mapped_column(EncryptedText('audit_logs.source_ip'),default='local-operator')
     action: Mapped[str] = mapped_column(String(80))
     entity: Mapped[str] = mapped_column(String(80))
     entity_id: Mapped[str] = mapped_column(String(80))

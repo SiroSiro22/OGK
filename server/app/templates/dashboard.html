@@ -68,8 +68,8 @@
     <div class="panel-heading"><div><span class="eyebrow">Chính sách</span><h2>Ứng dụng và khung giờ</h2></div></div>
     <form id="policy-form" data-child-id="{{ child.id }}">
       <div class="form-row">
-        <label>Ngày thường (phút)<input name="daily_limit_minutes" type="number" min="15" max="1440" value="{{ policy.daily_limit_minutes }}" required></label>
-        <label>Cuối tuần (phút)<input name="weekend_limit_minutes" type="number" min="15" max="1440" value="{{ policy.weekend_limit_minutes }}" required></label>
+        <label>Ngày thường (phút)<input name="daily_limit_minutes" type="number" min="1" max="1440" value="{{ policy.daily_limit_minutes }}" required></label>
+        <label>Cuối tuần (phút)<input name="weekend_limit_minutes" type="number" min="1" max="1440" value="{{ policy.weekend_limit_minutes }}" required></label>
         <label>Cảnh báo trước (phút)<input name="warning_minutes" type="number" min="1" max="120" value="{{ policy.warning_minutes }}" required></label>
       </div>
       <details><summary>Lịch tuần 7 ngày (giờ Việt Nam)</summary><p>Ô được chọn là được phép dùng. Mỗi ô tương ứng 30 phút. Lịch tuần được ưu tiên hơn giờ bắt đầu/kết thúc.</p><button type="button" id="apply-daily-window">Áp giờ từ/đến cho cả tuần</button><div class="table-wrap" style="max-height:360px;overflow:auto"><table><thead><tr><th>Giờ</th>{% for name in ['T2','T3','T4','T5','T6','T7','CN'] %}<th>{{ name }}</th>{% endfor %}</tr></thead><tbody>{% for slot in range(48) %}<tr><th>{{ '%02d:%02d'|format(slot//2, (slot%2)*30) }}</th>{% for day in range(7) %}<td><input type="checkbox" data-day="{{ day }}" data-slot="{{ slot }}" aria-label="Ngày {{ day+1 }} ô {{ slot }}" {% if policy.weekly_slots[day][slot] %}checked{% endif %}></td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
@@ -88,6 +88,7 @@
         <textarea name="safe_domains" rows="3">{{ policy.safe_domains | join('\n') }}</textarea>
       </label>
       <button class="button primary" type="submit">Lưu chính sách</button>
+      <p>Miễn chặn cố định do operator lab đặt: {{ policy.permanent_safe_domains | join(', ') }}. Dashboard không gỡ các miền này.</p>
       <label><input type="checkbox" name="safe_search" {% if policy.safe_search %}checked{% endif %}>Bật SafeSearch cho Google/YouTube</label>
       <details><summary>Chính sách sáu nhóm miền</summary>{% for key,label in [('education','Giáo dục'),('entertainment','Giải trí'),('social','Mạng xã hội'),('games','Trò chơi'),('age_inappropriate','Không phù hợp lứa tuổi'),('unclassified','Chưa phân loại')] %}<label>{{ label }}<select data-category="{{ key }}"><option value="allow" {% if policy.category_actions.get(key,'allow')=='allow' %}selected{% endif %}>Cho phép</option><option value="block" {% if policy.category_actions.get(key)=='block' %}selected{% endif %}>Hạn chế</option></select></label>{% endfor %}</details>
       <p class="form-status" id="policy-status"></p>
@@ -129,7 +130,7 @@
   <article class="panel">
     <div class="panel-heading"><div><span class="eyebrow">Minh bạch hai chiều</span><h2>Nhật ký thay đổi</h2></div></div>
     <ol class="audit-list">
-      {% for audit in audits %}<li><strong>{{ audit.action }}</strong><span>{{ audit.actor }} · {{ audit.created_at.strftime('%d/%m %H:%M') }}</span></li>{% endfor %}
+      {% for audit in audits %}<li><strong>{{ audit.action }}</strong><span>{{ audit.actor }} · {{ audit.source_ip }} · {{ audit.created_at.strftime('%d/%m %H:%M') }} UTC</span><details><summary>Chi tiết thay đổi</summary><p>Trước: {{ audit.old_value_json }}</p><p>Sau: {{ audit.new_value_json }}</p></details></li>{% endfor %}
     </ol>
   </article>
 </section>

@@ -6,7 +6,7 @@ $python = Join-Path $projectRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $python)) { throw "Missing .venv. Run scripts\setup.ps1 first." }
 Push-Location -LiteralPath $projectRoot
 try {
-    $arguments=@('-m','uvicorn','server.app.main:app','--host',$HostAddress,'--port',"$Port")
+    $arguments=@('-m','uvicorn','server.app.main:app','--host',$HostAddress,'--port',"$Port",'--no-proxy-headers')
     if ($TlsCert -or $TlsKey) {
         if (-not $TlsCert -or -not $TlsKey) { throw 'Both -TlsCert and -TlsKey are required.' }
         $certPath=(Resolve-Path -LiteralPath $TlsCert).Path

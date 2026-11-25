@@ -42,10 +42,12 @@ Policy key riêng cho thiết bị enrollment, không phụ thuộc access token
 | Agent/ogk_agent/transport.py, commands.py | TLS pinning và command consumer |
 | Agent/ogk_agent/cache_crypto.py | AES-GCM/DPAPI |
 | Agent/tray/main.py | UI thread, message queue và tray |
+| Agent/ogk_agent/windows_service.py | SCM host, cache SYSTEM và lifecycle fail-stop |
+| Agent/ogk_agent/service_bridge.py, service_ui.py | IPC giới hạn/token, session probe và khóa trong user session |
 
 ## Giới hạn
 
-Chưa có Windows Service/SYSTEM, tách privileged worker/UI và IPC ACL. Chạy current-user không chống người cùng tài khoản dừng/sửa Agent. Không chuyển trực tiếp sang SYSTEM vì UI/tray và LockWorkStation cần đúng phiên người dùng.
+Đã có chế độ Windows Service SYSTEM và tray tách phiên qua HTTP loopback/token. Installer đặt code/runtime tại Program Files, config/cache SYSTEM tại ProgramData, ACL chỉ SYSTEM/Administrators ghi; UI token read-only cho user lab. Khóa gọi từ tray và chỉ nhận thành công sau ACK đúng action ID. Worker bắt đầu khi tray sống và dừng khi mất UI. Xem windows-service.md; SCM/effective access/recovery vẫn chưa nghiệm thu thật. Chế độ foreground vẫn dùng current-user; IPC chưa chứng minh chống giả lập sensor bởi chính user.
 
-Offline không thu hồi tức thời; cache tối đa 72 giờ trong cùng boot, hết hạn/reboot offline fail-open. Queue chưa có retention theo tuổi. DNS không chống DoH/DoT/VPN. Quyền file triển khai, trust/firewall và nghiệm thu Windows/LAN thật còn cần hoàn thiện; xem integration-status.md và test-plan.md.
+Offline không thu hồi tức thời; cache tối đa 72 giờ trong cùng boot, hết hạn/reboot offline fail-open. Queue có retention 90 ngày theo ngày tạo. DNS không chống DoH/DoT/VPN. Quyền file triển khai, trust/firewall và nghiệm thu Windows/LAN thật còn cần kiểm chứng; xem integration-status.md và test-plan.md.
 

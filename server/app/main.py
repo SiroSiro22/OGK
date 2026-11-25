@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .database import make_session_factory
 from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, PairingCode, AppSetting, DataDeletion, LoginAccount, WebSession, DiagnosticReceipt, DeviceCredential, utc_now
-from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision, EnrollmentIn, EventEnvelope, DiagnosticIn, RefreshIn
+from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision, EnrollmentIn, EventEnvelope, EventBatch, DiagnosticIn, RefreshIn
 
 
 APP_VERSION = "0.1.0"
@@ -61,6 +61,7 @@ def dns_options(policy):
 
 
 def policy_payload(policy: Policy) -> dict:
+    from .safety import permanent_domains
     return {
         "id": policy.id,
         "version": policy.version,
@@ -80,6 +81,7 @@ def policy_payload(policy: Policy) -> dict:
         **dns_options(policy),
         "blocked_domains": json_list(policy.blocked_domains_json),
         "safe_domains": json_list(policy.safe_domains_json),
+        'permanent_safe_domains':permanent_domains(),
         "updated_at": policy.updated_at.isoformat() if policy.updated_at else None,
     }
 
@@ -207,6 +209,8 @@ def create_app(
         description="MVP lab minh bạch hỗ trợ quản lý thời gian sử dụng máy tính.",
     )
     app.state.SessionLocal = make_session_factory(database_url)
+    from .rate_limit import RequestLimiter
+    app.state.request_limiter=RequestLimiter()
     app.state.loopback_only = (
         os.getenv("OGK_LOOPBACK_ONLY", "1") != "0" if loopback_only is None else loopback_only
     )
@@ -233,11 +237,18 @@ def create_app(
             )
         if host not in LOOPBACK_HOSTS and request.url.scheme!='https':
             return JSONResponse({'detail':'LAN requires HTTPS'},status_code=426)
+        if request.url.path.startswith(('/api/','/auth/')) and not app.state.request_limiter.allow(host):
+            return JSONResponse({'detail':'Quá nhiều yêu cầu, hãy thử lại sau.'},status_code=429,headers={'Retry-After':'1'})
         if app.state.retention_day != today_key():
             with app.state.SessionLocal() as db:
                 purge_expired(db)
             app.state.retention_day = today_key()
-        response = await call_next(request)
+        from .audit_context import source_ip
+        provenance=source_ip.set(host or 'unknown')
+        try:
+            response = await call_next(request)
+        finally:
+            source_ip.reset(provenance)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -246,6 +257,7 @@ def create_app(
 
     def get_db(request: Request):
         db = request.app.state.SessionLocal()
+        db.info.update(role=getattr(request.state,'role',None),child_id=getattr(request.state,'child_id',None))
         try:
             yield db
         finally:
@@ -256,7 +268,9 @@ def create_app(
     install_deletion(app,get_db)
 
     def get_child_or_404(db: Session, child_id: int) -> Child:
-        child = db.get(Child, child_id)
+        query=select(Child).where(Child.id==child_id)
+        if db.info.get('role')=='child':query=query.where(Child.id==db.info.get('child_id'))
+        child = db.scalar(query)
         if not child:
             raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ trẻ")
         return child
@@ -517,6 +531,7 @@ def create_app(
             {
                 "id": row.id,
                 "actor": row.actor,
+                "source_ip": row.source_ip,
                 "action": row.action,
                 "entity": row.entity,
                 "entity_id": row.entity_id,
@@ -558,12 +573,13 @@ def create_app(
         from sqlalchemy import delete
         db.execute(delete(PairingCode).where(PairingCode.device_id==device_id))
         db.add(PairingCode(code_hash=hashlib.sha256(code.encode()).hexdigest(),device_id=device_id,expires_at=utc_now()+timedelta(minutes=10)))
-        write_audit(db,actor='parent@ogk.local',action='pairing_consent',entity='device',entity_id=device_id)
+        write_audit(db,actor='parent@ogk.local',action='pairing_consent',entity='device',entity_id=device_id,new_value={'consent':True,'code_ttl_seconds':600})
         db.commit()
         return {'code':code,'expires_in_seconds':600}
 
     @app.post('/api/agent/enroll')
     def enroll(payload: EnrollmentIn, request:Request, db: Db):
+        if os.getenv('OGK_REQUIRE_ENROLLED_DEVICES','0')=='1' and not payload.fingerprint:raise HTTPException(422,'LAN enrollment requires an installation fingerprint')
         from .models import LoginAttempt
         limiter_key=hashlib.sha256(('pairing:'+(request.client.host if request.client else 'unknown')).encode()).hexdigest()
         attempt=db.get(LoginAttempt,limiter_key)
@@ -585,7 +601,9 @@ def create_app(
             db.rollback();raise HTTPException(401,'Mã ghép đã dùng')
         from .device_tokens import issue
         credential=issue(db,device)
-        write_audit(db,actor='agent',action='device_enrolled',entity='device',entity_id=device.id)
+        device.fingerprint_hash=hashlib.sha256(payload.fingerprint.encode()).hexdigest() if payload.fingerprint else ''
+        if payload.fingerprint:credential['fingerprint']=payload.fingerprint
+        write_audit(db,actor='agent',action='device_enrolled',entity='device',entity_id=device.id,new_value={'paired':True,'installation_fingerprint':bool(payload.fingerprint)})
         db.commit()
         return credential
 
@@ -606,7 +624,7 @@ def create_app(
         if device.token_hash and not db.get(DeviceCredential,device_id):device.deletion_token_hash=device.token_hash
         db.execute(delete(DeviceCredential).where(DeviceCredential.device_id==device_id))
         device.token_hash='';device.online=False
-        write_audit(db,actor='parent@ogk.local',action='device_revoked',entity='device',entity_id=device_id)
+        write_audit(db,actor='parent@ogk.local',action='device_revoked',entity='device',entity_id=device_id,new_value={'revoked':True})
         db.commit()
         return {'ok':True}
 
@@ -636,8 +654,11 @@ def create_app(
         device = authenticate_device(db, x_device_id, x_device_token)
         device.online = payload.status == "online"
         device.last_seen_at = utc_now()
+        policy=db.scalar(select(Policy).where(Policy.child_id==device.child_id))
+        from .models import DeviceCommand
+        pending=list(db.scalars(select(DeviceCommand.id).where(DeviceCommand.device_id==device.id,DeviceCommand.status=='pending',DeviceCommand.expires_at>utc_now()).limit(10)))
         db.commit()
-        return {"accepted": True, "server_time": utc_now().isoformat() + "Z"}
+        return {"accepted": True, "server_time": utc_now().isoformat() + "Z",'policy_version':policy.version,'pending_commands':pending}
 
     @app.post("/api/agent/events", status_code=202)
     def agent_event(
@@ -681,9 +702,7 @@ def create_app(
             raise HTTPException(409, "Event receipt conflict")
         return {"accepted": True, "duplicate": False}
 
-    @app.post('/api/agent/events/v2',status_code=202)
-    def business_event(payload:EventEnvelope,db:Db,x_device_id:Annotated[str,Header()],x_device_token:Annotated[str,Header()]):
-        device=authenticate_device(db,x_device_id,x_device_token)
+    def ingest_business_event(payload,db,device):
         event=payload.event
         policy=db.scalar(select(Policy).where(Policy.child_id==device.child_id))
         if event.device_id!=device.id or event.child_id!=device.child_id or (event.policy_id is not None and event.policy_id!=policy.id):
@@ -699,12 +718,29 @@ def create_app(
         row=UsageEvent(child_id=device.child_id,device_id=device.id,occurred_at=event.ts.astimezone(timezone.utc).replace(tzinfo=None),event_type=legacy_type,subject=event.subject,duration_sec=event.duration_sec,policy_id=event.policy_id)
         db.add(row);db.flush()
         db.add(EventReceipt(device_id=device.id,idempotency_key=payload.idempotency_key,payload_hash=fingerprint,event_id=row.id))
-        try:db.commit()
-        except IntegrityError:
-            db.rollback();receipt=db.get(EventReceipt,(device.id,payload.idempotency_key))
-            if receipt and receipt.payload_hash==fingerprint:return {'accepted':True,'duplicate':True}
-            raise HTTPException(409,'Event receipt conflict')
+        db.flush()
         return {'accepted':True,'duplicate':False}
+
+    def ingest_batch(items,db,device):
+        for attempt in range(2):
+            try:
+                result=[ingest_business_event(item,db,device) for item in items]
+                db.commit()
+                return result
+            except IntegrityError:
+                db.rollback()
+        raise HTTPException(409,'Event receipt conflict')
+
+    @app.post('/api/agent/events/v2',status_code=202)
+    def business_event(payload:EventEnvelope,db:Db,x_device_id:Annotated[str,Header()],x_device_token:Annotated[str,Header()]):
+        device=authenticate_device(db,x_device_id,x_device_token)
+        return ingest_batch([payload],db,device)[0]
+
+    @app.post('/api/agent/events/batch',status_code=202)
+    def business_events(payload:EventBatch,db:Db,x_device_id:Annotated[str,Header()],x_device_token:Annotated[str,Header()]):
+        device=authenticate_device(db,x_device_id,x_device_token)
+        ingest_batch(payload.items,db,device)
+        return {'accepted_keys':[item.idempotency_key for item in payload.items]}
 
     @app.post('/api/agent/diagnostics',status_code=202)
     def diagnostic(payload:DiagnosticIn,db:Db,x_device_id:Annotated[str,Header()],x_device_token:Annotated[str,Header()]):

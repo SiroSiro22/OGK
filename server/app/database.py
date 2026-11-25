@@ -27,6 +27,7 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
             connection.execute('PRAGMA foreign_keys=ON')
             connection.execute('PRAGMA busy_timeout=5000')
             connection.execute('PRAGMA secure_delete=ON')
+            connection.execute('PRAGMA journal_mode=WAL')
     Base.metadata.create_all(engine)
     # Additive upgrade: preserve existing demo databases and policies.
     if target.startswith("sqlite"):
@@ -43,6 +44,12 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
             if 'dns_options_json' not in columns:
                 connection.execute(text("ALTER TABLE policies ADD COLUMN dns_options_json TEXT NOT NULL DEFAULT '{}'"))
         device_columns={column['name'] for column in inspect(engine).get_columns('devices')}
+        if 'fingerprint_hash' not in device_columns:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE devices ADD COLUMN fingerprint_hash TEXT NOT NULL DEFAULT ''"))
+        if 'source_ip' not in {column['name'] for column in inspect(engine).get_columns('audit_logs')}:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE audit_logs ADD COLUMN source_ip TEXT NOT NULL DEFAULT 'unknown-before-upgrade'"))
         if 'deletion_token_hash' not in device_columns:
             with engine.begin() as connection:
                 connection.execute(text("ALTER TABLE devices ADD COLUMN deletion_token_hash TEXT NOT NULL DEFAULT ''"))
@@ -54,6 +61,7 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
                     connection.exec_driver_sql('DROP INDEX '+name)
                     connection.exec_driver_sql('CREATE INDEX '+name+' ON devices(child_id)')
     from .storage_crypto import migrate_sensitive_text
+    from . import audit_context  # Register audit provenance before any ORM writes.
     migrate_sensitive_text(engine)
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

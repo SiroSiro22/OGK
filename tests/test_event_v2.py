@@ -44,3 +44,33 @@ def test_diagnostic_idempotent(client):
     assert client.post('/api/agent/diagnostics',headers=DEVICE_HEADERS,json=payload).status_code==202
     assert client.post('/api/agent/diagnostics',headers=DEVICE_HEADERS,json=payload).json()['duplicate']
     assert sum(row['action']=='clock_rollback' for row in client.get('/api/audit').json())==1
+
+
+def test_batch_retry_and_duplicate_within_batch_only_count_once(client):
+    from sqlalchemy import select,func
+    from server.app.models import EventReceipt
+    first=envelope(client)
+    second=dict(first,idempotency_key='business-event-000002')
+    body={'items':[first,second,first]}
+    for _ in range(2):
+        result=client.post('/api/agent/events/batch',headers=DEVICE_HEADERS,json=body)
+        assert result.status_code==202 and len(result.json()['accepted_keys'])==3
+    with client.app.state.SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(EventReceipt))==2
+
+
+def test_batch_conflict_rolls_back_whole_batch(client):
+    from sqlalchemy import select,func
+    from server.app.models import EventReceipt
+    first=envelope(client)
+    changed={**first,'event':dict(first['event'],duration_sec=16)}
+    assert client.post('/api/agent/events/batch',headers=DEVICE_HEADERS,json={'items':[first,changed]}).status_code==409
+    with client.app.state.SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(EventReceipt))==0
+
+
+def test_batch_limit_and_foreign_child_refused(client):
+    first=envelope(client)
+    assert client.post('/api/agent/events/batch',headers=DEVICE_HEADERS,json={'items':[first]*51}).status_code==422
+    first['event']['child_id']=999
+    assert client.post('/api/agent/events/batch',headers=DEVICE_HEADERS,json={'items':[first]}).status_code==403

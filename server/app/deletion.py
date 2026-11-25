@@ -21,7 +21,7 @@ def install_deletion(app,get_db):
         child=Child(name=payload.name,age=payload.age);db.add(child);db.flush()
         device=Device(id='device-'+secrets.token_hex(12),child_id=child.id,name='Máy lab của '+payload.name,token_hash='')
         db.add_all([device,Policy(child_id=child.id),LoginAccount(identity=f'child:{child.id}',password_hash=password_hash(payload.pin))])
-        db.add(AuditLog(actor='parent@ogk.local',action='profile_created',entity='child',entity_id=str(child.id)))
+        db.add(AuditLog(actor='parent@ogk.local',action='profile_created',entity='child',entity_id=str(child.id),new_value_json=json.dumps({'name':child.name,'age':child.age})))
         db.commit()
         return {'id':child.id,'device_id':device.id}
 
@@ -30,7 +30,9 @@ def install_deletion(app,get_db):
         if not db.get(Child,child_id):raise HTTPException(404,'Không tìm thấy hồ sơ')
         if not payload.name.strip():raise HTTPException(422,'Cần nhập tên thiết bị')
         device=Device(id='device-'+secrets.token_hex(12),child_id=child_id,name=payload.name.strip(),token_hash='')
-        db.add(device);db.commit()
+        db.add(device);db.flush()
+        db.add(AuditLog(actor='parent@ogk.local',action='device_created',entity='device',entity_id=device.id,new_value_json=json.dumps({'name':device.name})))
+        db.commit()
         return {'id':device.id,'child_id':child_id}
 
     @app.post('/api/children/{child_id}/pin')

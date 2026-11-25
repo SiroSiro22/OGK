@@ -2,7 +2,7 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-Bản tích hợp lab đã có 84 test đạt ngày 25/11/2026. Chưa xác nhận nghiệm thu toàn bộ: đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab. Agent hiện chạy trong phiên người dùng, chưa có Windows Service/SYSTEM và IPC ACL.
+Bản tích hợp lab đã có 103 test đạt ngày 25/11/2026. Có chế độ foreground và bộ cài Service SYSTEM + tray tách quyền qua IPC. Chưa xác nhận nghiệm thu toàn bộ: cài/chạy SCM thật, đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab.
 
 ## Cài hoặc cập nhật
 
@@ -40,10 +40,20 @@ Cửa sổ thứ hai:
 powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1
 ~~~
 
-Agent có cửa sổ minh bạch và tray icon, mặc định preview. Nếu tray/UI không hoạt động thì không bật enforcement. Đóng Agent để dừng. One-shot chỉ đồng bộ, không thực thi hạn chế:
+Agent có cửa sổ minh bạch và tray icon, mặc định preview. Nếu không tạo được tray hoặc mất tray thì Agent tự dừng, không tiếp tục thu thập. Đóng Agent để dừng. One-shot chỉ đồng bộ, không thực thi hạn chế:
 
 ~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
+~~~
+
+## Service SYSTEM và kiểm tra môi trường
+
+Chế độ này có bộ cài/gỡ riêng, runtime đặt trong Program Files, cache SYSTEM trong ProgramData và ACL chỉ SYSTEM/Administrators ghi. Tray của tài khoản trẻ dùng IPC token chỉ để gửi metadata và nhận trạng thái/ACK khóa; không đọc credential server. Bộ cài không tự start và không thay DNS/firewall. Xem [hướng dẫn Service lab](report/windows-service.md) trước khi cài trong VM; chưa thử SCM dưới SYSTEM trên máy hiện tại.
+
+Kiểm tra chỉ đọc, không khóa máy hoặc thay cấu hình:
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\check-lab.ps1
 ~~~
 
 ## Sử dụng dashboard
@@ -95,7 +105,9 @@ Access token sống 15 phút, refresh 30 ngày, refresh xoay mỗi lần dùng. 
 
 ## Thời gian và chế độ thực thi
 
-Agent lấy mẫu mỗi giây bằng monotonic; bỏ idle từ 300 giây, desktop khóa và gián đoạn lớn. Có cảnh báo 10/5/1 phút, grace 60 giây khi hết quota, lưu counter/grace qua restart và phát hiện lùi đồng hồ. Policy poll mặc định 15 giây, có version/HMAC; cache hợp lệ tối đa 72 giờ trong cùng boot. Hết hạn/sai chữ ký hoặc reboot offline thì fail-open; thu hồi khi offline không tức thời.
+Quota cho phép 1–1440 phút, bao gồm ca nghiệm thu ba phút. Tạo hồ sơ lab mới để không lẫn thời gian demo đã dùng. Xem [kịch bản demo và vấn đáp](report/demo-defense.md).
+
+Agent lấy mẫu mỗi giây bằng monotonic; bỏ idle từ 300 giây, desktop khóa và gián đoạn lớn. Có cảnh báo 10/5/1 phút, grace 60 giây khi hết quota, lưu counter/grace qua restart và phát hiện lùi đồng hồ. Policy poll mặc định 15 giây, heartbeat 60 giây kèm quota đã dùng/version và trả mã lệnh chờ, có version/HMAC; cache hợp lệ tối đa 72 giờ trong cùng boot. Hết hạn/sai chữ ký hoặc reboot offline thì fail-open; thu hồi khi offline không tức thời.
 
 Khóa Windows thật chỉ trên máy/VM lab được phép:
 
@@ -125,17 +137,19 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -EnableDnsProxy
 
 Allowlist ưu tiên, khớp subdomain theo ranh giới. SafeSearch ánh xạ Google/YouTube; không bao phủ mọi miền quốc gia, DoH/DoT/VPN hoặc DNSSEC client validation. 200 miền .example là fixture, chưa phải bộ phân loại website thực. Không tuyên bố chặn lưu lượng đi ngoài proxy.
 
+Miễn chặn cố định có tongdai111.vn và school.example (placeholder lab). Operator đặt các cổng trường học/cứu hộ đã duyệt trong biến server OGK_ALWAYS_ALLOW_DOMAINS, các hostname phân tách bằng dấu phẩy, rồi khởi động lại server. Danh sách này được ký cùng policy, hiển thị cho hai bên và không gỡ được từ dashboard; áp cả miền con. school.example không phải cổng trường thực.
+
 ## Kiểm thử và trạng thái nghiệm thu
 
 ~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-84 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi.
+103 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bổ sung test IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng.
 
 Kiểm tra dependency ngày 25/11/2026 bằng pip-audit: không thấy lỗ hổng đã công bố trong requirements tại thời điểm kiểm tra. Đã xem dashboard desktop và trang trẻ ở viewport 390px, lưu lịch 336 ô và tải báo cáo trên DB demo tạm; chữ tiếng Việt rõ, không thấy lỗi console hoặc tràn ngang toàn trang.
 
-Xem [trạng thái theo tiêu chí](report/integration-status.md) và [checklist nghiệm thu](report/test-plan.md). Chưa hoàn tất Windows Service/SYSTEM/IPC ACL, chống sửa bởi cùng user, đo Windows một giờ và thử LAN/browser/DNS thật. Không đánh dấu F1–F5 hoàn tất chỉ dựa vào test mô phỏng.
+Xem [trạng thái theo tiêu chí](report/integration-status.md) và [checklist nghiệm thu](report/test-plan.md). Đã có code Service/SYSTEM/IPC/ACL và kiểm tra runtime tách biệt; chưa nghiệm thu cài/chạy SCM và effective access thật, chống giả lập sensor trong cùng user, đo Windows một giờ hoặc thử LAN/browser/DNS thật. Không đánh dấu F1–F5 hoàn tất chỉ dựa vào test mô phỏng.
 
 ## Dữ liệu và cấu trúc
 

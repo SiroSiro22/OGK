@@ -4,22 +4,28 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 | Nhóm | Đã triển khai | Còn cần nghiệm thu/triển khai |
 |---|---|---|
-| NT1–NT6 | UI minh bạch, tray icon, dữ liệu tối thiểu, lý do/người đặt, yêu cầu hai chiều, báo cáo/audit chung | Kiểm tra tray và thông báo trong phiên Windows thực; đánh giá khả dụng với người dùng lab |
+| NT1–NT6 | UI minh bạch, tray icon, tự dừng nếu mất tray, dữ liệu tối thiểu, lý do/người đặt, yêu cầu hai chiều, báo cáo/audit chung | Kiểm tra tray và thông báo trong phiên Windows thực; đánh giá khả dụng với người dùng lab |
 | F1 | Active-time, idle/desktop sensor, lịch 7×48 UTC+7, quota, cảnh báo, grace/restart, rollback, signed policy/offline, LockWorkStation opt-in | Win+L/idle/sleep; đo ±30 giây/giờ, khóa ngoài lịch ≤5 giây, policy ≤60 giây và cảnh báo/grace trên máy thật |
 | F2 | Rule SHA-256, allow ưu tiên, delay/protected-process, DNS UDP/TCP, SafeSearch, fixture 200 miền, test 50/20 tổng hợp | Ứng dụng và adapter/browser Windows thật, bộ miền lab được duyệt; proxy không chống DoH/DoT/VPN |
 | F3 | Event v2 đúng bảy trường, receipt chống trùng, báo cáo/export tổng hợp JSON, retention 90 ngày, xóa server/cache và ACK | Kiểm tra online/offline qua restart thực, retention dài hạn, backup/snapshot ngoài phạm vi xóa logic |
-| F4 | Enrollment một lần, access 15 phút/refresh 30 ngày và rotation, revoke, nhiều trẻ/thiết bị trong một gia đình, WSS lock/unlock/+15 có HMAC/idempotency/ACK | Windows Service/SYSTEM, IPC ACL, chống sửa bởi cùng Windows user; nhiều gia đình có ownership riêng chưa có |
+| F4 | Enrollment kèm fingerprint ngẫu nhiên, token rotation/revoke, n trẻ/m thiết bị, WSS, heartbeat 60 giây, batch event, audit IP; code Service SYSTEM + tray/IPC và installer ACL | Nghiệm thu SCM SYSTEM, ACL/effective access, recovery và latency thật; chống giả lập sensor cùng user chưa chứng minh; nhiều gia đình riêng không thuộc mô hình một parent |
 | F5 | TLS/hostname/CA/pinning, AES-GCM + DPAPI, session/CSRF pre-login/throttle, admin giới hạn, đổi/khôi phục mật khẩu/PIN | Triển khai trust/firewall và kiểm thử bảo mật LAN; DPAPI current-user không bảo vệ khỏi chương trình chạy cùng tài khoản |
 
 ## Bằng chứng đã có
 
-- 84 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 103 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
 - Test credential rotation/replay, cleanup token ít quyền qua rotation, phân quyền parent/child/admin, CSRF và xóa.
 - Browser QA với DB tạm: đăng nhập, dashboard, lưu ma trận 336 ô, báo cáo; trang trẻ 390px không tràn ngang toàn trang, tiếng Việt đọc được, không thấy console error.
 - pip-audit requirements ngày 25/11/2026: 0 package có lỗ hổng đã biết tại thời điểm kiểm tra.
+
+- Test mới xác nhận Service control host chưa tạo worker khi chưa có tray, dừng khi mất UI, ACK khóa đúng ID, IPC token/Origin/replay/body cap và không đưa credential vào UI. Worker test giả, không chạy SCM/SYSTEM thật.
+- Sửa lỗi rotation làm mất UI/lock adapter, khai báo Windows HWND đúng x64; audit IP mã hóa lấy từ peer, query child có scope và batch event transaction/chống trùng.
+- Có check-lab chỉ đọc và runtime smoke Tcl/native service dependencies; xem windows-service.md.
+- Runtime tách biệt đã tạo và kiểm tra thành công Tcl/native service/crypto/tray, pip check đạt; không cài SCM hoặc thay ACL/DNS/firewall của máy hiện tại. Đã sửa lỗi encoding PowerShell 5.1 với đường dẫn tiếng Việt.
+- Quota cho phép ca lab ba phút; queue có retention 90 ngày. Có rate limit peer trong RAM và miễn chặn operator không gỡ được từ policy dashboard.
 
 ## Giới hạn triển khai
 

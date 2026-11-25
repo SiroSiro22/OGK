@@ -27,6 +27,17 @@ def test_allowlist_subdomain_and_suffix_boundaries():
     assert decide_domain('badschool.example',{'blocked_domains':['school.example']},{})[0]=='allow'
 
 
+def test_operator_safety_domains_cannot_be_removed_by_policy(client,monkeypatch):
+    monkeypatch.setenv('OGK_ALWAYS_ALLOW_DOMAINS','portal.school.example')
+    policy=client.get('/api/children/1/policy').json()
+    policy.update(safe_domains=[],blocked_domains=['portal.school.example','tongdai111.vn'],permanent_safe_domains=[])
+    saved=client.put('/api/children/1/policy',json=policy).json()
+    assert 'portal.school.example' in saved['permanent_safe_domains']
+    signed=client.get('/api/agent/policy',headers=DEVICE_HEADERS).json()
+    assert decide_domain('sub.portal.school.example',signed,{})[0]=='allow'
+    assert decide_domain('tongdai111.vn',signed,{})[0]=='allow'
+
+
 def test_fixture_200_six_categories_and_50_20_cases():
     categories=classification()
     assert len(categories)==200 and len(set(categories.values()))==6
@@ -75,8 +86,15 @@ def test_timeout_and_refused_multi_question():
 
 
 def test_udp_tcp_loopback_listener():
-    with socket.socket() as probe:
-        probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]
+    # Windows may reserve different ephemeral ranges for UDP and TCP.
+    # Validate both protocols before releasing the test port to the proxy.
+    for _ in range(20):
+        with socket.socket(type=socket.SOCK_DGRAM) as udp, socket.socket() as tcp:
+            udp.bind(('127.0.0.1',0));port=udp.getsockname()[1]
+            try:tcp.bind(('127.0.0.1',port))
+            except OSError:continue
+            break
+    else:raise AssertionError('No shared UDP/TCP loopback test port available')
     proxy=DNSProxy(resolver({'blocked_domains':['games.example']}),port=port)
     proxy.start()
     try:

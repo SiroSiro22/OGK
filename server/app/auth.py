@@ -59,6 +59,7 @@ def install_auth(app, templates):
         raw = request.cookies.get("ogk_session", "")
         request.state.csrf = digest("csrf:" + raw)
         request.state.role = None
+        request.state.child_id = None
         public = path in ("/login", "/auth/login", "/auth/csrf", "/health") or path.startswith("/static/") or path.startswith("/api/agent/")
         pretoken=request.cookies.get('ogk_login_csrf','')
         issue_pre=path in ('/login','/auth/csrf') and not pretoken
@@ -70,6 +71,7 @@ def install_auth(app, templates):
                 db.delete(session); db.commit(); session = None
             if session:
                 request.state.role = session.role
+                request.state.child_id = session.child_id
                 request.state.login_csrf=request.state.csrf
             elif path in ('/login','/auth/csrf'):
                 request.state.csrf=request.state.login_csrf

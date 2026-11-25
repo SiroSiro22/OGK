@@ -54,6 +54,7 @@
 <section class="panel rules-panel">
   <details><summary>Lịch tuần đang áp dụng (giờ Việt Nam)</summary><div class="table-wrap" style="max-height:360px;overflow:auto"><table><thead><tr><th>Giờ</th>{% for day in ['T2','T3','T4','T5','T6','T7','CN'] %}<th>{{ day }}</th>{% endfor %}</tr></thead><tbody>{% for slot in range(48) %}<tr><th>{{ '%02d:%02d'|format(slot//2,(slot%2)*30) }}</th>{% for day in range(7) %}<td>{{ '✓' if policy.weekly_slots[day][slot] else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
   <p>SafeSearch: {{ 'Bật' if policy.safe_search else 'Tắt' }}. Miền luôn được phép được ưu tiên trước luật hạn chế, gồm cả miền con.</p>
+  <p>Miễn chặn cố định: {{ policy.permanent_safe_domains | join(', ') }}.</p>
   <details><summary>Luật nhóm miền</summary>{% for category,action in policy.category_actions.items() %}<p>{{ category }}: {{ 'Cho phép' if action=='allow' else 'Hạn chế' }}</p>{% endfor %}</details>
   <h2>Luật ứng dụng theo nội dung file</h2>{% for rule in policy.application_rules %}<details><summary>{{ rule.name }} · {{ 'Cho phép' if rule.action=='allow' else 'Hạn chế' }}</summary><p>{{ rule.reason }} · Người đặt: parent@ogk.local</p><p>SHA-256: <code style="overflow-wrap:anywhere">{{ rule.sha256 }}</code></p></details>{% else %}<p>Chưa có luật ứng dụng theo SHA-256.</p>{% endfor %}
   <div class="panel-heading"><div><span class="eyebrow">Luật đang áp dụng</span><h2>Giải thích rõ ràng</h2></div></div>
@@ -64,6 +65,6 @@
   </div>
 </section>
 <section class="panel"><h2>Hoạt động được ghi nhận</h2><p>Chỉ gồm tên ứng dụng, thời điểm và thời lượng; con xem cùng nguồn dữ liệu với phụ huynh.</p>{% for event in events %}<p>{{ event.occurred_at.strftime('%d/%m %H:%M') }} UTC · {{ event.subject }} · {{ event.duration_sec }} giây</p>{% else %}<p>Chưa có hoạt động.</p>{% endfor %}</section>
-<section class="panel"><h2>Lịch sử thay đổi luật</h2>{% for audit in audits %}<details><summary>{{ audit.created_at.strftime('%d/%m %H:%M') }} UTC · {{ audit.actor }} · {{ audit.action }}</summary><p>Trước: {{ audit.old_value_json }}</p><p>Sau: {{ audit.new_value_json }}</p></details>{% else %}<p>Chưa có thay đổi luật.</p>{% endfor %}</section>
+<section class="panel"><h2>Lịch sử thay đổi luật</h2>{% for audit in audits %}<details><summary>{{ audit.created_at.strftime('%d/%m %H:%M') }} UTC · {{ audit.actor }} · {{ audit.action }}</summary><p>Nguồn: {{ audit.source_ip }}</p><p>Trước: {{ audit.old_value_json }}</p><p>Sau: {{ audit.new_value_json }}</p></details>{% else %}<p>Chưa có thay đổi luật.</p>{% endfor %}</section>
 {% endblock %}
 

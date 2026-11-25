@@ -38,7 +38,10 @@ def test_lost_ack_retries_same_event_after_restart(tmp_path,monkeypatch):
     assert agent.queue.count()==1
     agent.queue.connection.close()
     restarted=TransparentAgent(config,callback=lambda *_:None)
-    monkeypatch.setattr(restarted.client,'event',lambda payload: received.append(dict(payload)))
+    def batch_ack(payloads):
+        received.extend(dict(payload) for payload in payloads)
+        return {'accepted_keys':[payload['idempotency_key'] for payload in payloads]}
+    monkeypatch.setattr(restarted.client,'events_batch',batch_ack)
     restarted.flush_queue()
     assert received[0]==received[1]
     assert restarted.queue.count()==0
