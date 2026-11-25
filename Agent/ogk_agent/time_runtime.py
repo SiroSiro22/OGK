@@ -99,8 +99,9 @@ class TimeRuntime:
             issued_day=datetime.fromisoformat(self.policy['issued_at'].replace('Z','+00:00')).astimezone(timezone(timedelta(hours=7))).date()
             if issued_day != local.date():
                 remaining=max(0,quota*60-self.state['used'])
-            for threshold in (10,5,1):
-                if 0<remaining<=threshold*60 and threshold not in self.state['warnings']:
+            thresholds=sorted({10,5,1,int(self.policy.get('warning_minutes',10))},reverse=True)
+            for threshold in thresholds:
+                if threshold<quota+self.policy.get('extra_minutes_today',0) and 0<remaining<=threshold*60 and threshold not in self.state['warnings']:
                     self.state['warnings'].append(threshold);notices.append(f'Còn không quá {threshold} phút.')
             if not schedule_allows(self.policy['weekly_slots'],local): reason='Ngoài lịch tuần'
             elif remaining<=0:
@@ -109,6 +110,7 @@ class TimeRuntime:
                 if self.state['wall']-self.state['grace']>=60: reason='Hết quota sau 60 giây ân hạn'
             else:
                 self.state['grace']=None
+            if self.state.get('manual_lock'):reason='Khóa theo yêu cầu phụ huynh'
         else:
             reason=None
         if not reason: self.state['locked']=False

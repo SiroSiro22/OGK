@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from .storage_crypto import EncryptedText
 
 
 def utc_now() -> datetime:
@@ -28,6 +29,14 @@ class DataDeletion(Base):
     token_hash: Mapped[str]=mapped_column(String(64))
     requested_at: Mapped[datetime]=mapped_column(DateTime,default=utc_now)
     completed_at: Mapped[datetime | None]=mapped_column(DateTime,nullable=True)
+
+
+class DiagnosticReceipt(Base):
+    __tablename__='diagnostic_receipts'
+    device_id: Mapped[str]=mapped_column(String(64),primary_key=True)
+    key: Mapped[str]=mapped_column(String(80),primary_key=True)
+    payload_hash: Mapped[str]=mapped_column(String(64))
+    received_at: Mapped[datetime]=mapped_column(DateTime,default=utc_now)
 
 
 class LoginAccount(Base):
@@ -64,11 +73,11 @@ class Child(Base):
     __tablename__ = "children"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(EncryptedText('children.name'))
     age: Mapped[int] = mapped_column(Integer, default=11)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
-    device: Mapped["Device"] = relationship(back_populates="child", cascade="all, delete-orphan")
+    device: Mapped[list["Device"]] = relationship(back_populates="child", cascade="all, delete-orphan")
     policy: Mapped["Policy"] = relationship(back_populates="child", cascade="all, delete-orphan")
 
 
@@ -76,14 +85,34 @@ class Device(Base):
     __tablename__ = "devices"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), unique=True, index=True)
-    name: Mapped[str] = mapped_column(String(120))
+    child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), index=True)
+    name: Mapped[str] = mapped_column(EncryptedText('devices.name'))
     token_hash: Mapped[str] = mapped_column(String(64))
     deletion_token_hash: Mapped[str] = mapped_column(String(64),default='')
     online: Mapped[bool] = mapped_column(Boolean, default=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     child: Mapped[Child] = relationship(back_populates="device")
+
+
+class DeviceCredential(Base):
+    __tablename__='device_credentials'
+    device_id: Mapped[str]=mapped_column(ForeignKey('devices.id',ondelete='CASCADE'),primary_key=True)
+    access_expires: Mapped[datetime]=mapped_column(DateTime)
+    refresh_hash: Mapped[str]=mapped_column(String(64))
+    refresh_expires: Mapped[datetime]=mapped_column(DateTime)
+
+
+class DeviceCommand(Base):
+    __tablename__='device_commands'
+    id: Mapped[str]=mapped_column(String(80),primary_key=True)
+    device_id: Mapped[str]=mapped_column(ForeignKey('devices.id',ondelete='CASCADE'),index=True)
+    kind: Mapped[str]=mapped_column(String(16))
+    reason: Mapped[str]=mapped_column(EncryptedText('device_commands.reason'))
+    status: Mapped[str]=mapped_column(String(16),default='pending')
+    created_at: Mapped[datetime]=mapped_column(DateTime,default=utc_now)
+    expires_at: Mapped[datetime]=mapped_column(DateTime)
+    acknowledged_at: Mapped[datetime|None]=mapped_column(DateTime,nullable=True)
 
 
 class Policy(Base):
@@ -93,16 +122,16 @@ class Policy(Base):
     child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), unique=True, index=True)
     daily_limit_minutes: Mapped[int] = mapped_column(Integer, default=120)
     weekend_limit_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    weekly_slots_json: Mapped[str] = mapped_column(Text, default="")
+    weekly_slots_json: Mapped[str] = mapped_column(EncryptedText('policies.weekly_slots_json'), default="")
     version: Mapped[int] = mapped_column(Integer, default=1)
-    application_rules_json: Mapped[str] = mapped_column(Text,default='[]')
-    dns_options_json: Mapped[str] = mapped_column(Text,default='{}')
+    application_rules_json: Mapped[str] = mapped_column(EncryptedText('policies.application_rules_json'),default='[]')
+    dns_options_json: Mapped[str] = mapped_column(EncryptedText('policies.dns_options_json'),default='{}')
     warning_minutes: Mapped[int] = mapped_column(Integer, default=15)
     allowed_start: Mapped[str] = mapped_column(String(5), default="06:00")
     allowed_end: Mapped[str] = mapped_column(String(5), default="22:00")
-    blocked_apps_json: Mapped[str] = mapped_column(Text, default="[]")
-    blocked_domains_json: Mapped[str] = mapped_column(Text, default="[]")
-    safe_domains_json: Mapped[str] = mapped_column(Text, default="[]")
+    blocked_apps_json: Mapped[str] = mapped_column(EncryptedText('policies.blocked_apps_json'), default="[]")
+    blocked_domains_json: Mapped[str] = mapped_column(EncryptedText('policies.blocked_domains_json'), default="[]")
+    safe_domains_json: Mapped[str] = mapped_column(EncryptedText('policies.safe_domains_json'), default="[]")
     extra_minutes_today: Mapped[int] = mapped_column(Integer, default=0)
     extra_minutes_date: Mapped[str] = mapped_column(String(10), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
@@ -118,7 +147,7 @@ class UsageEvent(Base):
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id"), index=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
     event_type: Mapped[str] = mapped_column(String(40))
-    subject: Mapped[str] = mapped_column(String(128))
+    subject: Mapped[str] = mapped_column(EncryptedText('usage_events.subject'))
     duration_sec: Mapped[int] = mapped_column(Integer, default=0)
     policy_id: Mapped[int | None] = mapped_column(ForeignKey("policies.id"), nullable=True)
 
@@ -138,10 +167,10 @@ class ChildRequest(Base):
     child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), index=True)
     kind: Mapped[str] = mapped_column(String(32))
     requested_minutes: Mapped[int] = mapped_column(Integer, default=0)
-    subject: Mapped[str] = mapped_column(String(128), default="")
-    reason: Mapped[str] = mapped_column(String(500))
+    subject: Mapped[str] = mapped_column(EncryptedText('child_requests.subject'), default="")
+    reason: Mapped[str] = mapped_column(EncryptedText('child_requests.reason'))
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
-    parent_response: Mapped[str] = mapped_column(String(500), default="")
+    parent_response: Mapped[str] = mapped_column(EncryptedText('child_requests.parent_response'), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -150,11 +179,11 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    actor: Mapped[str] = mapped_column(String(80))
+    actor: Mapped[str] = mapped_column(EncryptedText('audit_logs.actor'))
     action: Mapped[str] = mapped_column(String(80))
     entity: Mapped[str] = mapped_column(String(80))
     entity_id: Mapped[str] = mapped_column(String(80))
-    old_value_json: Mapped[str] = mapped_column(Text, default="{}")
-    new_value_json: Mapped[str] = mapped_column(Text, default="{}")
+    old_value_json: Mapped[str] = mapped_column(EncryptedText('audit_logs.old_value_json'), default="{}")
+    new_value_json: Mapped[str] = mapped_column(EncryptedText('audit_logs.new_value_json'), default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
 

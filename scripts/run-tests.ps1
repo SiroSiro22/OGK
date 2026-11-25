@@ -6,7 +6,9 @@ if (-not (Test-Path -LiteralPath $python)) { throw "Missing .venv. Run scripts\s
 Push-Location -LiteralPath $projectRoot
 try {
     & $python -m pytest -q
+    $testExitCode = $LASTEXITCODE
 } finally {
     Pop-Location
 }
+exit $testExitCode
 

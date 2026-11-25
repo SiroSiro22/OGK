@@ -1,34 +1,51 @@
-# Kiến trúc MVP OGK
+# Kiến trúc bản tích hợp lab
 
-```text
-Trình duyệt phụ huynh/trẻ
-          │ HTTP loopback (lab)
-          ▼
-FastAPI + Jinja2 + API JSON
-          │
-          ▼
-      SQLite server
-          ▲
-          │ token thiết bị + heartbeat/sự kiện
-          │
-OGK Agent foreground ── SQLite cache offline
-          │
-          └─ Windows API: chỉ lấy process name của cửa sổ foreground
-```
+~~~text
+Browser parent/child/admin
+       | session + CSRF; HTTP loopback hoặc HTTPS LAN opt-in
+       v
+FastAPI / Jinja / API ---- SQLite server
+       ^                   AES-GCM trường nhạy cảm
+       |                   khóa DPAPI current-user
+       | device token / HTTPS / WSS / HMAC
+       v
+Agent phiên người dùng --- SQLite queue/state mã hóa
+       |
+       +-- network worker: policy, heartbeat, event, refresh, xóa
+       +-- command worker: WS/WSS + ACK chống trùng
+       +-- tick monotonic: active-time, quota, grace, rollback
+       +-- Tkinter + pystray: lý do/trạng thái, UI heartbeat
+       +-- adapter Windows: idle/desktop, lock/app opt-in
+       +-- DNS UDP/TCP loopback opt-in, upstream lab
+~~~
 
-## Ranh giới an toàn
+## Trách nhiệm
 
-- Server mặc định chỉ nhận kết nối loopback.
-- Agent luôn có cửa sổ/console thông báo đang chạy.
-- Agent chỉ lấy process name, thời lượng và thời điểm; không đọc tiêu đề cửa sổ.
-- Bản lab chỉ cảnh báo khi vi phạm chính sách, không đóng ứng dụng, sửa DNS hoặc khóa máy.
-- Dữ liệu demo không phải dữ liệu của trẻ thật.
+Server giữ policy/report/audit/receipt, phiên và quyền, enrollment/rotation/revoke, command, retention, export và xóa. Một gia đình có nhiều hồ sơ và thiết bị; admin chỉ xem vận hành tổng hợp.
 
-## Thành phần
+Agent giữ queue trước khi gửi, counter/grace qua restart, xác minh policy và cache; chỉ thực thi khi opt-in, policy còn hợp lệ và UI/tray sống. Các phép thử tự động dùng adapter giả. Không tự sửa DNS adapter hoặc firewall.
 
-- `server/app/main.py`: FastAPI, HTML views, JSON API, seed demo và audit.
-- `server/app/models.py`: mô hình SQLite bằng SQLAlchemy.
-- `agent/ogk_agent/main.py`: đồng bộ policy, heartbeat, theo dõi tối thiểu và cache offline.
-- `agent/tray/main.py`: giao diện Agent công khai bằng Tkinter.
-- `tests/`: kiểm thử luồng chính.
+Policy key riêng cho thiết bị enrollment, không phụ thuộc access token xoay. AES-GCM bảo vệ cache/trường nhạy cảm; DPAPI bọc khóa theo Windows user. Metadata/hash vẫn rõ. Thiết bị dùng TLS CA/hostname/pin trước credential; LAN yêu cầu TLS/enrollment và đổi mật khẩu mặc định.
+
+## Module
+
+| Module | Vai trò |
+|---|---|
+| server/app/main.py | API/view, policy/report, event và profile |
+| server/app/auth.py | Session, role, CSRF và throttle |
+| server/app/device_tokens.py | Access/refresh và policy key |
+| server/app/commands.py | Lệnh/WS/ACK |
+| server/app/storage_crypto.py | Mã hóa trường và migration |
+| server/app/deletion.py, retention.py | Xóa/receipt và vòng đời dữ liệu |
+| Agent/ogk_agent/main.py | API client, queue và vòng chạy |
+| Agent/ogk_agent/time_runtime.py | Policy cache, thời gian và lock state |
+| Agent/ogk_agent/transport.py, commands.py | TLS pinning và command consumer |
+| Agent/ogk_agent/cache_crypto.py | AES-GCM/DPAPI |
+| Agent/tray/main.py | UI thread, message queue và tray |
+
+## Giới hạn
+
+Chưa có Windows Service/SYSTEM, tách privileged worker/UI và IPC ACL. Chạy current-user không chống người cùng tài khoản dừng/sửa Agent. Không chuyển trực tiếp sang SYSTEM vì UI/tray và LockWorkStation cần đúng phiên người dùng.
+
+Offline không thu hồi tức thời; cache tối đa 72 giờ trong cùng boot, hết hạn/reboot offline fail-open. Queue chưa có retention theo tuổi. DNS không chống DoH/DoT/VPN. Quyền file triển khai, trust/firewall và nghiệm thu Windows/LAN thật còn cần hoàn thiện; xem integration-status.md và test-plan.md.
 

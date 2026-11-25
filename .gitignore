@@ -8,4 +8,10 @@ __pycache__/
 htmlcov/
 .env
 agent/cache/
+.local/
+*.key.dpapi
+*.key
+*.pem
+*.pfx
+*.p12
 

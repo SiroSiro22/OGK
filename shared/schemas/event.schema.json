@@ -1,0 +1,69 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "device_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Device Id",
+      "type": "string"
+    },
+    "child_id": {
+      "exclusiveMinimum": 0,
+      "title": "Child Id",
+      "type": "integer"
+    },
+    "type": {
+      "enum": [
+        "app_start",
+        "app_stop",
+        "domain_query",
+        "blocked_app",
+        "blocked_domain",
+        "quota_warning",
+        "locked",
+        "unlock_request",
+        "override_granted"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "subject": {
+      "maxLength": 128,
+      "title": "Subject",
+      "type": "string"
+    },
+    "duration_sec": {
+      "maximum": 3600,
+      "minimum": 0,
+      "title": "Duration Sec",
+      "type": "integer"
+    },
+    "policy_id": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Policy Id"
+    }
+  },
+  "required": [
+    "ts",
+    "device_id",
+    "child_id",
+    "type",
+    "subject",
+    "duration_sec",
+    "policy_id"
+  ],
+  "title": "BusinessEvent",
+  "type": "object"
+}

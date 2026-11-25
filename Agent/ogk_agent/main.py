@@ -27,6 +27,8 @@ from . import __version__
 from .active_time import ActiveCounter, active_session, schedule_allows
 from .time_runtime import TimeRuntime
 from .app_policy import ApplicationController,WindowsApps
+from .cache_crypto import CacheCipher,cache_key
+from .transport import request_json,ApiHTTPError
 
 
 StatusCallback = Callable[[str, dict | None], None]
@@ -34,6 +36,11 @@ StatusCallback = Callable[[str, dict | None], None]
 
 @dataclass(frozen=True)
 class AgentConfig:
+    cleanup_token: str = ''
+    refresh_token: str = os.getenv('OGK_REFRESH_TOKEN','')
+    policy_key: str = os.getenv('OGK_POLICY_KEY','')
+    tls_ca_file: str = os.getenv('OGK_TLS_CA_FILE','')
+    tls_pin: str = os.getenv('OGK_TLS_CERT_SHA256','')
     dns_enabled: bool = os.getenv('OGK_ENABLE_DNS_PROXY','0')=='1'
     dns_upstream: str = os.getenv('OGK_DNS_UPSTREAM','')
     dns_port: int = int(os.getenv('OGK_DNS_PORT','53'))
@@ -50,9 +57,11 @@ class AgentConfig:
 
 
 class OfflineQueue:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, key=None):
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.cipher=CacheCipher(key if key is not None else cache_key(path))
         self.connection = sqlite3.connect(path, check_same_thread=False)
+        self.connection.execute('PRAGMA secure_delete=ON')
         self.connection.execute(
             "CREATE TABLE IF NOT EXISTS pending_events ("
             "id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL, created_at TEXT NOT NULL)"
@@ -60,15 +69,23 @@ class OfflineQueue:
         self.connection.commit()
         self.lock = threading.Lock()
         self.connection.execute('CREATE TABLE IF NOT EXISTS agent_state (key TEXT PRIMARY KEY,value TEXT NOT NULL)')
+        self.connection.execute('CREATE TABLE IF NOT EXISTS cache_meta (key TEXT PRIMARY KEY,value TEXT NOT NULL)')
         self.connection.commit()
-        self.erased=bool(self.get_state('erased',False))
-        # Upgrade legacy queued rows once so every retry keeps the same identity.
+        legacy=self.connection.execute("SELECT value FROM cache_meta WHERE key='encryption'").fetchone() is None
+        # Upgrade plaintext only once; subsequent plaintext/tampering is refused.
         for item_id, encoded in self.connection.execute("SELECT id, payload FROM pending_events").fetchall():
-            payload = json.loads(encoded)
+            payload = json.loads(self.cipher.decode(encoded,'event',legacy))
             if "idempotency_key" not in payload:
                 payload["idempotency_key"] = uuid.uuid4().hex
-                self.connection.execute("UPDATE pending_events SET payload=? WHERE id=?", (json.dumps(payload, ensure_ascii=False), item_id))
+            self.connection.execute("UPDATE pending_events SET payload=? WHERE id=?", (self.cipher.encode(json.dumps(payload,ensure_ascii=False),'event'), item_id))
+        for state_key,encoded in self.connection.execute('SELECT key,value FROM agent_state').fetchall():
+            decoded=self.cipher.decode(encoded,'state:'+state_key,legacy)
+            json.loads(decoded)
+            self.connection.execute('UPDATE agent_state SET value=? WHERE key=?',(self.cipher.encode(decoded,'state:'+state_key),state_key))
+        self.connection.execute("INSERT OR REPLACE INTO cache_meta(key,value) VALUES ('encryption','1')")
         self.connection.commit()
+        if legacy: self.connection.execute('VACUUM')
+        self.erased=bool(self.get_state('erased',False))
 
     def put(self, payload: dict) -> int:
         payload = dict(payload)
@@ -77,7 +94,7 @@ class OfflineQueue:
             if self.erased: return None
             cursor = self.connection.execute(
                 "INSERT INTO pending_events(payload, created_at) VALUES (?, ?)",
-                (json.dumps(payload, ensure_ascii=False), datetime.now(timezone.utc).isoformat()),
+                (self.cipher.encode(json.dumps(payload,ensure_ascii=False),'event'), datetime.now(timezone.utc).isoformat()),
             )
             self.connection.commit()
             return cursor.lastrowid
@@ -85,12 +102,12 @@ class OfflineQueue:
     def get_state(self,key,default=None):
         with self.lock:
             row=self.connection.execute('SELECT value FROM agent_state WHERE key=?',(key,)).fetchone()
-            return json.loads(row[0]) if row else default
+            return json.loads(self.cipher.decode(row[0],'state:'+key)) if row else default
 
     def set_state(self,key,value):
         with self.lock:
             if self.erased and key not in ('erased','deletion_receipt'): return
-            self.connection.execute('INSERT OR REPLACE INTO agent_state(key,value) VALUES (?,?)',(key,json.dumps(value)))
+            self.connection.execute('INSERT OR REPLACE INTO agent_state(key,value) VALUES (?,?)',(key,self.cipher.encode(json.dumps(value),'state:'+key)))
             self.connection.commit()
 
     def wipe(self,receipt):
@@ -101,7 +118,7 @@ class OfflineQueue:
                 self.connection.execute('DELETE FROM pending_events')
                 self.connection.execute('DELETE FROM agent_state')
                 for key,value in [('erased',True),('deletion_receipt',receipt)]:
-                    self.connection.execute('INSERT INTO agent_state(key,value) VALUES (?,?)',(key,json.dumps(value)))
+                    self.connection.execute('INSERT INTO agent_state(key,value) VALUES (?,?)',(key,self.cipher.encode(json.dumps(value),'state:'+key)))
             self.connection.execute('PRAGMA wal_checkpoint(TRUNCATE)')
             self.connection.execute('VACUUM')
 
@@ -112,7 +129,7 @@ class OfflineQueue:
                 if not same_device: self.connection.execute('DELETE FROM pending_events')
                 if same_device: self.connection.execute("DELETE FROM agent_state WHERE key!='time'")
                 else: self.connection.execute('DELETE FROM agent_state')
-                self.connection.execute('INSERT INTO agent_state(key,value) VALUES (?,?)',('credential',json.dumps(credential)))
+                self.connection.execute('INSERT INTO agent_state(key,value) VALUES (?,?)',('credential',self.cipher.encode(json.dumps(credential),'state:credential')))
             self.erased=False
 
     def items(self, limit: int = 100) -> list[tuple[int, dict]]:
@@ -120,7 +137,7 @@ class OfflineQueue:
             rows = self.connection.execute(
                 "SELECT id, payload FROM pending_events ORDER BY id LIMIT ?", (limit,)
             ).fetchall()
-        return [(row[0], json.loads(row[1])) for row in rows]
+        return [(row[0], json.loads(self.cipher.decode(row[1],'event'))) for row in rows]
 
     def remove(self, item_id: int) -> None:
         with self.lock:
@@ -135,25 +152,27 @@ class OfflineQueue:
 class ApiClient:
     def __init__(self, config: AgentConfig):
         self.config = config
+        self.policy_metadata=None
+        self.on_credentials=lambda _value:None
+        self.refresh_lock=threading.RLock()
 
     def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
-        data = json.dumps(payload).encode("utf-8") if payload is not None else None
-        request = urllib.request.Request(
-            f"{self.config.server_url}{path}",
-            data=data,
-            method=method,
-            headers={
-                "Content-Type": "application/json",
-                "X-Device-ID": self.config.device_id,
-                "X-Device-Token": self.config.device_token,
-                "User-Agent": f"OGK-Agent/{__version__}",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=4) as response:
-            return json.loads(response.read().decode("utf-8"))
+        attempted=self.config
+        try:return request_json(attempted,method,path,payload)
+        except ApiHTTPError as exc:
+            if exc.status!=401 or not self.config.refresh_token or path.startswith('/api/agent/deletion') or path in ('/api/agent/enroll','/api/agent/token/refresh'):raise
+            with self.refresh_lock:
+                if self.config.device_token==attempted.device_token:
+                    result=request_json(self.config,'POST','/api/agent/token/refresh',{'device_id':self.config.device_id,'refresh_token':self.config.refresh_token})
+                    result['cleanup_token']=result.get('cleanup_token') or self.config.cleanup_token
+                    self.config=replace(self.config,device_token=result['device_token'],refresh_token=result['refresh_token'],policy_key=result['policy_key'],cleanup_token=result['cleanup_token'])
+                    self.on_credentials(result)
+            return request_json(self.config,method,path,payload)
 
     def policy(self) -> dict:
-        return self._request("GET", "/api/agent/policy")
+        result=self._request('GET','/api/agent/policy')
+        self.policy_metadata=result
+        return result
 
     def heartbeat(self) -> dict:
         return self._request(
@@ -161,7 +180,13 @@ class ApiClient:
         )
 
     def event(self, payload: dict) -> dict:
-        return self._request("POST", "/api/agent/events", payload)
+        kind=payload['event_type']
+        if kind in ('agent_started','policy_notice'):
+            diagnostic_kind='agent_started' if kind=='agent_started' else ('clock_rollback' if payload['subject']=='clock_rollback' else 'preview_notice')
+            return self._request('POST','/api/agent/diagnostics',{'idempotency_key':payload['idempotency_key'],'kind':diagnostic_kind,'subject':payload['subject']})
+        if not self.policy_metadata: raise urllib.error.URLError('Policy metadata is required before uploading events')
+        business={'ts':payload['occurred_at'],'device_id':self.config.device_id,'child_id':self.policy_metadata['child_id'],'type':'app_stop' if kind=='app_usage' else kind,'subject':payload['subject'],'duration_sec':payload['duration_sec'],'policy_id':self.policy_metadata['id']}
+        return self._request('POST','/api/agent/events/v2',{'idempotency_key':payload['idempotency_key'],'event':business})
 
 
 def foreground_process_name() -> str | None:
@@ -186,7 +211,7 @@ class TransparentAgent:
         self.queue = OfflineQueue(self.config.cache_path)
         credential=self.queue.get_state('credential') or self.queue.get_state('deletion_receipt')
         if credential:
-            self.config=replace(self.config,device_id=credential['device_id'],device_token=credential['device_token'])
+            self.config=replace(self.config,device_id=credential['device_id'],device_token=credential['device_token'],refresh_token=credential.get('refresh_token',''),policy_key=credential.get('policy_key',''),cleanup_token=credential.get('cleanup_token',''))
             self.client=ApiClient(self.config)
         self.callback = callback or (lambda message, policy=None: print(message, flush=True))
         self.policy: dict = {}
@@ -194,7 +219,7 @@ class TransparentAgent:
         self.counter = ActiveCounter()
         self.warning_markers = set()
         boot=str(int(psutil.boot_time())) if psutil else 'unknown'
-        self.time_runtime=TimeRuntime(self.queue,self.config.device_token,self.config.device_id,boot)
+        self.time_runtime=TimeRuntime(self.queue,self.config.policy_key or self.config.device_token,self.config.device_id,boot)
         if self.time_runtime.policy: self.policy=dict(self.time_runtime.policy)
         self.last_decision=None
         self.reason_since=None
@@ -207,6 +232,12 @@ class TransparentAgent:
         self.erased_event=threading.Event()
         if self.queue.erased:
             self.erased_event.set();self.time_runtime.suspend_deleted()
+        self.client.on_credentials=self.credentials_rotated
+
+    def credentials_rotated(self,result):
+        if self.erased_event.is_set():return
+        self.config=self.client.config
+        self.queue.set_state('credential',result)
         self.visible=lambda:False
         self.lock_adapter=self.windows_lock
 
@@ -256,13 +287,13 @@ class TransparentAgent:
         if receipt:
             self.client._request('POST','/api/agent/deletion/'+receipt['deletion_id']+'/ack',{})
             self.queue.set_state('deletion_receipt',None)
-            self.config=replace(self.config,device_token='');self.client=ApiClient(self.config)
+            self.config=replace(self.config,device_token='',refresh_token='',policy_key='',cleanup_token='');self.client=ApiClient(self.config)
             self.notify('Server đã xác nhận cache được xóa. Agent ngừng thu thập; đóng cửa sổ khi kết thúc.')
             return True
         if self.erased_event.is_set(): return True
         command=self.client._request('GET','/api/agent/deletion')
         body=dict(command);signature=body.pop('signature','')
-        expected=hmac.new(self.config.device_token.encode(),json.dumps(body,sort_keys=True,separators=(',',':')).encode(),hashlib.sha256).hexdigest()
+        expected=hmac.new((self.config.cleanup_token or self.config.device_token).encode(),json.dumps(body,sort_keys=True,separators=(',',':')).encode(),hashlib.sha256).hexdigest()
         if not hmac.compare_digest(signature,expected) or body.get('device_id')!=self.config.device_id:
             raise ValueError('Deletion signature mismatch')
         if body.get('command')!='delete_cache': return False
@@ -270,7 +301,7 @@ class TransparentAgent:
         self.time_runtime.suspend_deleted();self.policy={};self.app_snapshots=[]
         self.counter=ActiveCounter();self.app_controller=ApplicationController()
         self.apps.cache.clear()
-        self.queue.wipe({'deletion_id':body['deletion_id'],'device_id':self.config.device_id,'device_token':self.config.device_token})
+        self.queue.wipe({'deletion_id':body['deletion_id'],'device_id':self.config.device_id,'device_token':self.config.device_token if not self.config.cleanup_token else '', 'cleanup_token':self.config.cleanup_token})
         if self.dns_proxy:
             self.dns_proxy.stop();self.dns_proxy=None
         self.notify('Đã xóa cache cục bộ. Đang gửi xác nhận tới server.')
@@ -278,7 +309,14 @@ class TransparentAgent:
 
     def refresh(self) -> None:
         if self.delete_if_requested(): return
-        self.client.heartbeat()
+        try:self.client.heartbeat()
+        except ApiHTTPError as exc:
+            if exc.status==401:
+                with self.time_runtime.mutex:
+                    self.time_runtime.policy=None;self.time_runtime.cache=None
+                    self.queue.set_state('signed_policy',None)
+                self.policy={}
+            raise
         incoming=self.client.policy()
         self.time_runtime.accept(incoming,time.time(),time.monotonic())
         self.policy = incoming
@@ -338,10 +376,14 @@ class TransparentAgent:
             "không đọc phím, tiêu đề cửa sổ hoặc chụp màn hình."
         )
         self.send_event("agent_started", f"ogk-agent/{__version__}")
+        if not self.erased_event.is_set():
+            from .commands import CommandConsumer
+            threading.Thread(target=CommandConsumer(self).run,args=(stop,),daemon=True).start()
         next_sync=0.0
         sync_thread=None
         app_thread=None
         next_app_scan=0.0
+        previous_event_subject=None
         while not stop.is_set():
             now=time.monotonic()
             if self.erased_event.is_set():
@@ -349,7 +391,10 @@ class TransparentAgent:
                     sync_thread=threading.Thread(target=self.run_once,daemon=True);sync_thread.start();next_sync=now+self.config.poll_seconds
                 stop.wait(1);continue
             before=sum(self.counter.pending.values())
-            self.counter.sample(now,active_session(),foreground_process_name())
+            active=active_session();subject=foreground_process_name()
+            self.counter.sample(now,active,subject)
+            if active and subject and subject!=previous_event_subject:self.queue_app_event('app_start',subject)
+            previous_event_subject=subject if active else None
             active_delta=max(0,sum(self.counter.pending.values())-before)
             decision=self.time_runtime.tick(time.time(),now,active_delta)
             self.dns_valid=decision['valid']
@@ -359,6 +404,7 @@ class TransparentAgent:
             self.app_controller.tick(self.app_snapshots,rules,now,username=self.config.child_windows_user,valid=decision['valid'],visible=self.visible() and not self.erased_event.is_set(),enabled=self.config.application_enforcement,notify=self.notify,terminate=lambda snapshot:False if self.erased_event.is_set() else self.apps.terminate(snapshot),record=self.queue_app_event)
             for message in decision['notices']:
                 if 'đồng hồ lùi' not in message or not self.rollback_seen: self.notify(message)
+                if 'Còn không quá' in message:self.queue_app_event('quota_warning','')
             if decision['rollback'] and not self.rollback_seen:
                 self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':'policy_notice','subject':'clock_rollback','duration_sec':0,'occurred_at':datetime.now(timezone.utc).isoformat()})
             self.rollback_seen=decision['rollback']
@@ -369,7 +415,7 @@ class TransparentAgent:
                 self.notify('Policy chưa xác minh hoặc cache hết hạn/khác phiên Windows. Không áp hạn chế.')
             self.last_decision=decision['reason'] if decision['valid'] else 'offline'
             if decision['reason'] and self.reason_since is not None and now-self.reason_since>=2:
-                self.time_runtime.enforce(decision,self.config.enforcement_enabled,self.visible(),self.lock_adapter)
+                if self.time_runtime.enforce(decision,self.config.enforcement_enabled,self.visible(),self.lock_adapter):self.queue_app_event('locked','')
             if now >= next_sync:
                 for subject,seconds in self.counter.drain():
                     self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':'app_usage','subject':subject,'duration_sec':seconds,'occurred_at':datetime.now(timezone.utc).isoformat()})

@@ -1,205 +1,155 @@
 # OGK — Người Bạn Đồng Hành
 
-MVP đồ án môn Mạng máy tính: ứng dụng minh bạch hỗ trợ phụ huynh và trẻ quản lý thời gian sử dụng máy tính Windows. Sản phẩm ưu tiên đối thoại, giải thích được và tối thiểu dữ liệu; đây không phải phần mềm theo dõi lén.
+Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-## Chức năng đã có
+Bản tích hợp lab đã có 84 test đạt ngày 25/11/2026. Chưa xác nhận nghiệm thu toàn bộ: đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab. Agent hiện chạy trong phiên người dùng, chưa có Windows Service/SYSTEM và IPC ACL.
 
-- Quota riêng ngày thường/cuối tuần; lịch 7×48 ô nửa giờ theo giờ Việt Nam UTC+7, chỉnh trên dashboard và đồng bộ Agent.
-- Agent lấy mẫu active-time mỗi giây bằng monotonic, loại idle từ 300 giây, desktop khóa/không truy cập được và gián đoạn trên 10 giây; cảnh báo 10/5/1 phút một lần mỗi ngày/phiên chạy.
+## Cài hoặc cập nhật
 
-- Đồng bộ offline chống trùng: ghi queue trước khi gửi, giữ mã qua restart, receipt server và từ chối nội dung xung đột.
-- Retention 90 ngày khi khởi động/request đầu ngày UTC; trẻ xem hoạt động và lịch sử đổi luật cùng nguồn dữ liệu phụ huynh.
+Windows 10/11 x64, Python 3.11+. Mở PowerShell tại thư mục gốc:
 
-- Đăng nhập phụ huynh/trẻ, phiên 12 giờ, CSRF, giới hạn 5 lần sai/15 phút và đổi mật khẩu thu hồi phiên.
-
-- Dashboard phụ huynh: tổng quan, biểu đồ 7 ngày, sửa quota/khung giờ, rule ứng dụng/tên miền, duyệt yêu cầu và xem audit.
-- Giao diện của trẻ: thời gian còn lại, toàn bộ rule, dữ liệu Agent thu thập, xin thêm giờ và báo chặn nhầm.
-- FastAPI + SQLAlchemy + SQLite; HTML bằng Jinja2, JavaScript thuần.
-- API Agent có device ID/token, heartbeat, lấy policy và gửi sự kiện.
-- Agent Windows foreground: chỉ lấy process name của cửa sổ foreground, cache offline bằng SQLite và đồng bộ lại khi server hoạt động.
-- Bộ test tự động cho các luồng quan trọng.
-
-Mặc định Agent chỉ cảnh báo. Khóa Windows, đóng ứng dụng theo hash và DNS proxy có cờ opt-in riêng. Agent không tự sửa DNS adapter. Giao diện Agent phải đang hoạt động mới áp hạn chế.
-
-## Yêu cầu
-
-- Windows 10/11 x64.
-- Python 3.11 trở lên có `pip`.
-- Khoảng 500 MB ổ đĩa cho môi trường phát triển.
-- Server chỉ bind `127.0.0.1`; không mở cổng ra LAN/Internet.
-
-## Cài đặt lần đầu
-
-Mở PowerShell tại thư mục dự án và chạy:
-
-```powershell
+~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-```
+~~~
 
-Script tạo `.venv` và cài đúng phiên bản thư viện trong `requirements.txt`.
+Dừng rồi khởi động lại server và Agent sau nâng cấp. Script PowerShell dùng thông báo ASCII để tương thích Windows PowerShell 5.1. Không cần đặt execution policy toàn máy.
 
-## Chạy demo
+**Giữ nguyên DB và các khóa mã hóa.** Dữ liệu SQLite cũ tự chuyển đổi khi mở. Khóa server ở `.local/server-data.key.dpapi`, khóa ký policy ở `ogk.db.policy.key.dpapi`; khóa Agent nằm cạnh cache với hậu tố `.key.dpapi`. DPAPI gắn với tài khoản Windows/máy hiện tại. Xóa khóa, chạy dưới tài khoản khác hoặc chuyển DB sang máy khác có thể làm dữ liệu không giải mã được. Sao lưu DB cùng khóa; không commit chúng. `OGK_CACHE_KEY` là tùy chọn khóa hex 64 ký tự cho môi trường khác, phải cấu hình nhất quán từ đầu, không đổi tùy tiện trên DB đã mã hóa.
 
-### 1. Khởi động server
+## Chạy nhanh trên một máy
 
-Trong PowerShell thứ nhất:
+Cửa sổ thứ nhất:
 
-```powershell
+~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-server.ps1
-```
+~~~
 
-Mở:
+Mở [trang đăng nhập](http://127.0.0.1:8000/login). Tài khoản khởi tạo lab:
 
-- Dashboard phụ huynh: <http://127.0.0.1:8000>
-- Giao diện của trẻ: <http://127.0.0.1:8000/child-view/1>
-- API docs: <http://127.0.0.1:8000/docs>
-- Health check: <http://127.0.0.1:8000/health>
+| Vai trò | Tài khoản/hồ sơ | Mật khẩu/PIN ban đầu |
+|---|---|---|
+| Phụ huynh | parent@ogk.local | Lab-Only-Change-Me-123 |
+| Trẻ | Hồ sơ 1 | 246810 |
+| Quản trị kỹ thuật | admin@ogk.local | System-Admin-Lab-123 |
 
-Lần chạy đầu server tạo `ogk.db` ở thư mục gốc và dữ liệu demo. Token demo chỉ hoạt động trên server loopback.
+Chọn đúng vai trò khi đăng nhập. Giá trị trên chỉ áp dụng lần tạo tài khoản; không ghi đè mật khẩu đã đổi. Có thể cấu hình trước lần đầu bằng `OGK_ADMIN_PASSWORD` (phụ huynh), `OGK_SYSTEM_ADMIN_PASSWORD` và `OGK_CHILD_PIN`.
 
-Trang đăng nhập: `http://127.0.0.1:8000/login`. Phụ huynh dùng `parent@ogk.local`, mật khẩu mặc định `Lab-Only-Change-Me-123`. Trẻ chọn vai trò Trẻ, hồ sơ `1`, PIN `246810`. Có thể đặt `OGK_ADMIN_PASSWORD` và `OGK_CHILD_PIN` trước lần tạo tài khoản đầu tiên; thay biến sau đó không đổi thông tin trong DB.
+Cửa sổ thứ hai:
 
-Đổi mật khẩu tại mục **Đổi mật khẩu phụ huynh** trên dashboard. Mật khẩu mới dài 10–128 ký tự; mọi phiên phụ huynh bị thu hồi sau khi đổi. Sau 5 lần đăng nhập sai trong 15 phút, tài khoản/IP tạm khóa 15 phút. Phiên ngẫu nhiên chỉ lưu hash trên server; cookie HttpOnly/SameSite=Lax, Secure khi dùng HTTPS. Trình duyệt tự gửi CSRF cho các API ghi; Agent vẫn dùng device token.
-
-Bản này phục vụ một gia đình lab: phụ huynh quản lý các hồ sơ demo, trẻ chỉ xem/gửi yêu cầu cho hồ sơ của mình. Chưa có đăng ký nhiều gia đình, khôi phục mật khẩu hoặc giao diện cấp lại PIN. Giao diện đăng nhập dùng tài nguyên nội bộ, bố cục thích ứng màn hình nhỏ; kiểm tra trực quan trình duyệt vẫn cần thực hiện.
-
-### 2. Chạy Agent công khai
-
-Giữ server hoạt động. Trong PowerShell thứ hai:
-
-```powershell
+~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1
-```
+~~~
 
-Một cửa sổ Agent hiện ra, giải thích dữ liệu đang thu thập và cung cấp nút mở cả hai giao diện. Đóng cửa sổ để dừng Agent.
+Agent có cửa sổ minh bạch và tray icon, mặc định preview. Nếu tray/UI không hoạt động thì không bật enforcement. Đóng Agent để dừng. One-shot chỉ đồng bộ, không thực thi hạn chế:
 
-Để kiểm tra đồng bộ một lần mà không mở UI:
-
-```powershell
+~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
-```
+~~~
 
-## Kịch bản demo đề xuất
+## Sử dụng dashboard
 
-1. Mở dashboard và ghi nhận thời gian còn lại.
-2. Mở giao diện trẻ, gửi yêu cầu thêm 15 phút.
-3. Quay lại dashboard, nhập phản hồi và duyệt.
-4. Tải lại giao diện trẻ để thấy quota đã tăng.
-5. Sửa danh sách ứng dụng giới hạn và lưu policy.
-6. Chạy Agent; quan sát heartbeat, sự kiện mới và nhật ký audit.
-7. Dừng server, chạy Agent để tạo cache offline; bật lại server để Agent gửi hàng đợi.
+1. Phụ huynh chọn hoặc tạo hồ sơ, thêm/chọn thiết bị và tạo mã ghép có đồng ý.
+2. Dừng Agent, ghép bằng mã tám ký tự dùng một lần, hết hạn sau 10 phút:
+   ~~~powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\pair-agent.ps1 -Code ABCD2345
+   powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1
+   ~~~
+3. Sửa quota ngày thường/cuối tuần và ma trận 7×48 theo UTC+7. Lịch tuần có ưu tiên; nút áp giờ từ/đến giúp điền cả tuần.
+4. Trẻ xem luật, lịch tuần, báo cáo/audit và gửi yêu cầu thêm giờ hoặc báo chặn nhầm. Phụ huynh phản hồi/duyệt; hai bên dùng cùng nguồn báo cáo.
+5. Lệnh thiết bị gồm khóa, gỡ cờ khóa thủ công và cộng 15 phút. Mỗi lệnh có lý do, TTL hai phút, chữ ký, mã chống trùng và trạng thái ACK. Cộng giờ chỉ cộng một lần; gỡ cờ khóa không tự đăng nhập Windows hoặc bỏ qua quota/lịch.
+6. Dashboard cho đổi mật khẩu, cấp lại PIN trẻ, tải báo cáo JSON (hồ sơ/policy/tổng hợp 7 ngày) và xóa hồ sơ có xác nhận. Xem [xóa dữ liệu](report/data-deletion.md).
 
-## Chạy kiểm thử
+Admin chỉ xem số liệu vận hành tổng hợp tại /admin và đổi mật khẩu của mình; không đọc dữ liệu hồ sơ. Hệ thống phục vụ một gia đình có nhiều trẻ/thiết bị, chưa có nhiều gia đình với ownership riêng.
 
-Bộ test hiện có 57 trường hợp đạt, gồm xóa server/cache và ACK qua restart/mất phản hồi, DNS/SafeSearch UDP/TCP, SHA-256 app policy, policy HMAC/version/cache/hết hạn, grace/rollback/restart, pairing/revoke, báo cáo chung, active-time, đồng bộ offline, retention và phân quyền. Khi nâng cấp, khởi động lại cả server và Agent; DB được thêm cột/bảng và cache cũ được nâng cấp.
+Nếu quên mật khẩu/PIN, dừng server và dùng quyền truy cập cục bộ vào thư mục dữ liệu:
 
-F1 có grace 60 giây, counter/grace lưu SQLite qua restart, đồng hồ monotonic và phát hiện rollback không cấp lại quota. Policy có version/HMAC gắn với token thiết bị. Cache đã xác minh dùng tối đa 72 giờ trong cùng phiên boot Windows; cache hết hạn/sai chữ ký hoặc reboot offline thì fail-open. Policy poll mặc định 15 giây; network chạy riêng để bộ đếm không đợi mạng. Khóa chỉ bật bằng lệnh dưới và chỉ khi UI còn heartbeat trong 5 giây. Chưa nghiệm thu khóa/độ chính xác trên Windows thật.
+~~~powershell
+.\.venv\Scripts\python.exe -m server.app.reset_credentials --role parent
+.\.venv\Scripts\python.exe -m server.app.reset_credentials --role admin
+.\.venv\Scripts\python.exe -m server.app.reset_credentials --role child --child-id 1
+~~~
 
-Mẫu active-time chưa gửi có thể mất tối đa khoảng một kỳ poll khi crash, dù tổng quota cục bộ được lưu mỗi tick. Lệnh `run-agent-once.ps1` chỉ đồng bộ. Lịch 7×48 có ưu tiên cao hơn khung giờ chung; dùng nút **Áp giờ từ/đến cho cả tuần** trước khi chỉnh từng ô. Ngày quota và báo cáo chung dùng UTC+7.
+CLI hỏi hai lần, không nhận mật khẩu trên dòng lệnh. Khôi phục/đổi mật khẩu thu hồi các phiên tương ứng và ghi audit.
 
-## DNS/SafeSearch lab (F2)
+## HTTPS/WSS trong LAN lab
 
-Cài dependency mới rồi khởi động lại server/Agent:
+Mặc định server chỉ nghe 127.0.0.1. Trước khi mở LAN, đổi cả mật khẩu phụ huynh và admin qua phiên loopback. Tạo chứng thư chứa đúng IP/tên máy server (thay IP ví dụ):
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-```
+~~~powershell
+.\.venv\Scripts\python.exe -m server.app.lab_tls --output .local/tls --host 192.168.1.10
+powershell -ExecutionPolicy Bypass -File .\scripts\run-server.ps1 -HostAddress 0.0.0.0 -AllowLan -TlsCert .local/tls/server.crt -TlsKey .local/tls/server.key
+~~~
 
-Dashboard có SafeSearch và sáu nhóm miền. Thứ tự: allowlist vĩnh viễn/miền an toàn → luật chặn tường minh → nhóm miền → unclassified. Luật áp cho miền và subdomain đúng ranh giới (`school.example` không khớp `fakeschool.example`). Miền allowlist trường học phải do nhóm lab cấu hình. Cache hết hạn hoặc UI mất heartbeat thì proxy bỏ hạn chế và chuyển tiếp.
+Lệnh tạo chứng thư in fingerprint SHA-256. Chỉ chuyển **server.crt và fingerprint** tới máy Agent qua kênh tin cậy; giữ server.key riêng trên server. Trên máy Agent:
 
-Proxy mặc định tắt. Muốn thử trên máy/VM lab được phép, chỉ định địa chỉ IPv4 DNS upstream của lab; không dùng `127.0.0.1` làm upstream vì gây vòng lặp:
+~~~powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\pair-agent.ps1 -Code ABCD2345 -ServerUrl https://192.168.1.10:8000 -TlsCaFile .\server.crt -TlsPin FINGERPRINT_SHA256
+powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -ServerUrl https://192.168.1.10:8000 -TlsCaFile .\server.crt -TlsPin FINGERPRINT_SHA256
+~~~
 
-```powershell
-# Thay 192.0.2.53 bằng DNS upstream thật được nhóm lab cho phép.
-powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -EnableDnsProxy -DnsUpstream 192.0.2.53
-```
+Thay FINGERPRINT_SHA256 bằng chuỗi 64 ký tự đã kiểm tra. Agent xác minh CA/tên máy và pin trước khi gửi credential, không theo redirect. HTTP ngoài loopback bị từ chối. LAN yêu cầu thiết bị được enrollment; token demo không dùng được.
 
-Ví dụ `192.0.2.53` là địa chỉ tài liệu, không phải resolver dùng được. Proxy nghe UDP/TCP `127.0.0.1:53`; có thể đổi cổng bằng `-DnsPort 1053` cho công cụ test hỗ trợ cổng tùy chọn. Code không tự đổi DNS adapter hoặc firewall. Trước khi operator đổi adapter trong VM lab, ghi cấu hình cũ, giữ cửa sổ Agent mở; hoàn nguyên DNS trước khi đóng Agent, nếu không adapter còn trỏ proxy đã dừng sẽ mất phân giải tên.
+Script không tự mở firewall, cài chứng thư vào kho tin cậy hoặc bỏ qua cảnh báo trình duyệt. Operator lab cần cấu hình trust và firewall phù hợp trước khi dùng browser HTTPS. Chưa thực hiện triển khai LAN trên máy thật trong đợt này.
 
-SafeSearch hiện ánh xạ `www.google.com` tới `forcesafesearch.google.com`; `www.youtube.com`, `m.youtube.com`, `youtubei.googleapis.com`, `youtube.googleapis.com` tới `restrictmoderate.youtube.com`. Chưa bao phủ mọi miền Google theo quốc gia, trình duyệt DoH/DoT/VPN hoặc DNSSEC client validation. Không tuyên bố lọc được truy vấn không đi qua proxy. Tham chiếu [Google SafeSearch](https://support.google.com/websearch/answer/186669) và [YouTube DNS restrictions](https://knowledge.workspace.google.com/admin/youtube/control-youtube-content-available-to-users).
+Access token sống 15 phút, refresh 30 ngày, refresh xoay mỗi lần dùng. Mất phản hồi đúng lúc xoay hoặc refresh hết hạn có thể cần ghép lại. Khóa ký policy riêng không đổi khi xoay access token. Credential xóa cache riêng chỉ có quyền nhận lệnh xóa/ACK.
 
-48 tests đạt: có UDP/TCP loopback với upstream giả, 50/20 miền tổng hợp, SafeSearch CNAME, fail-open, timeout, allowlist và báo cáo DNS. 200 dòng `.example` là fixture, không phải bộ phân loại website thật. Vẫn cần kiểm tra browser/adapter/hoàn nguyên trên Windows lab.
+## Thời gian và chế độ thực thi
 
-## Luật ứng dụng SHA-256 (F2)
+Agent lấy mẫu mỗi giây bằng monotonic; bỏ idle từ 300 giây, desktop khóa và gián đoạn lớn. Có cảnh báo 10/5/1 phút, grace 60 giây khi hết quota, lưu counter/grace qua restart và phát hiện lùi đồng hồ. Policy poll mặc định 15 giây, có version/HMAC; cache hợp lệ tối đa 72 giờ trong cùng boot. Hết hạn/sai chữ ký hoặc reboot offline thì fail-open; thu hồi khi offline không tức thời.
 
-Dashboard có mục **Luật ứng dụng theo SHA-256**: nhập tên dễ hiểu, hash 64 ký tự, chọn Cho phép/Hạn chế và nêu lý do. Lấy hash của executable lab vô hại bằng PowerShell:
+Khóa Windows thật chỉ trên máy/VM lab được phép:
 
-```powershell
-Get-FileHash -LiteralPath 'C:\Lab\sample.exe' -Algorithm SHA256
-```
-
-Agent so sánh nội dung file, không phụ thuộc tên; allow cùng hash thắng block. Chỉ khảo sát tiến trình thuộc đúng tài khoản Windows đã cấu hình. Đường dẫn chỉ dùng cục bộ để tính hash/kiểm tra an toàn, không gửi lên server. Tiến trình Windows thiết yếu, file dưới Windows và chính Agent được bảo vệ. Danh sách tên cũ vẫn chỉ cảnh báo; đóng thực tế đòi hỏi rule SHA-256.
-
-Preview trên tài khoản lab (thay `LAB\child` bằng username thực lấy từ `whoami`):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -ChildWindowsUser 'LAB\child'
-```
-
-Chỉ để nghiệm thu trên tài khoản lab được phép, bật thêm `-EnableApplicationEnforcement`. Agent hiển thị lý do/người đặt trước 5 giây; policy đổi sang allow/hết hiệu lực, tiến trình biến mất hoặc UI mất heartbeat thì hủy pha chờ. Trước khi terminate sẽ kiểm tra lại PID/create_time, owner, path và hash. Test tự động dùng adapter giả, không đóng ứng dụng thật. Nghiệm thu Windows/F2 thực vẫn pending; DNS/SafeSearch chưa có.
-
-39 tests đạt, bổ sung đổi tên file giữ hash, allow thắng block, preview, delay 5 giây, hủy khi policy/UI mất, protected-process và event không chứa path. Thay đổi rule cần khởi động lại server/Agent sau nâng cấp lần đầu để thêm cột DB.
-
-## Ghép thiết bị và báo cáo
-
-Dashboard có nút **Đồng ý và tạo mã ghép**. Mã gồm 8 ký tự, hết hạn sau 10 phút, dùng một lần. Sau khi tạo, đóng Agent rồi chạy từ thư mục gốc:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\pair-agent.ps1 -Code ABCD2345
-powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1
-```
-
-Thay `ABCD2345` bằng mã đang hiển thị. Token ngẫu nhiên mới thay token cũ, server chỉ lưu hash. Credential lab lưu trong cache SQLite của Agent; chưa được DPAPI/mã hóa. Nút **Thu hồi thiết bị** từ chối token đó cho mọi API Agent. Agent offline có thể còn dùng policy cache đến hết thời hạn, chưa có kênh thu hồi tức thời khi offline.
-
-Phụ huynh và trẻ có cùng bảng báo cáo 7 ngày/top 10 ứng dụng ở cuối trang. Font toàn giao diện dùng Segoe UI/Noto Sans/Arial cài sẵn, không cần webfont.
-
-Chỉ khi kiểm thử trên máy Windows lab được phép, bật khóa thật:
-
-```powershell
+~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -EnableWindowsEnforcement
-```
+~~~
 
-Chạy lại không có cờ để trở về preview. Console/one-shot không có UI heartbeat nên không khóa. Giải thích lý do/người đặt được gửi tới UI ít nhất hai giây trước khi thử khóa; khi khóa thành công không lặp cho đến khi điều kiện hạn chế được gỡ.
+Lý do/người đặt hiển thị trước khi khóa; tray/UI phải còn heartbeat. Chạy lại không có cờ để về preview. Test tự động dùng adapter giả, không khóa Windows thật. Mẫu báo cáo chưa gửi có thể mất tối đa một kỳ poll khi crash; quota cục bộ lưu mỗi tick.
 
-```powershell
+## Ứng dụng và DNS lab
+
+Luật ứng dụng dựa SHA-256; allow cùng hash ưu tiên, đổi tên executable không né được hash. Lấy hash file lab bằng:
+
+~~~powershell
+Get-FileHash -LiteralPath 'C:\Lab\sample.exe' -Algorithm SHA256
+~~~
+
+Chỉ áp cho user lab được chỉ định, bảo vệ tiến trình hệ thống/Agent và kiểm tra lại PID, owner, path, hash trước khi đóng. Đường dẫn không gửi server. Bật bằng `-ChildWindowsUser 'LAB\child' -EnableApplicationEnforcement`; thông báo trước năm giây. Danh sách tên app cũ chỉ cảnh báo.
+
+DNS proxy UDP/TCP chỉ nghe loopback, không tự đổi adapter:
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run-agent.ps1 -EnableDnsProxy -DnsUpstream 192.0.2.53
+~~~
+
+192.0.2.53 là địa chỉ tài liệu: thay bằng DNS upstream thật được lab cho phép. Có thể dùng `-DnsPort 1053` với công cụ test. Khi operator đổi adapter trong VM, lưu cấu hình cũ và hoàn nguyên **trước** khi tắt proxy.
+
+Allowlist ưu tiên, khớp subdomain theo ranh giới. SafeSearch ánh xạ Google/YouTube; không bao phủ mọi miền quốc gia, DoH/DoT/VPN hoặc DNSSEC client validation. 200 miền .example là fixture, chưa phải bộ phân loại website thực. Không tuyên bố chặn lưu lượng đi ngoài proxy.
+
+## Kiểm thử và trạng thái nghiệm thu
+
+~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
-```
+~~~
 
-## Cấu trúc thư mục
+84 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi.
 
-```text
-server/app/          FastAPI, model, template và static assets
-agent/ogk_agent/     Agent, API client và cache offline
-agent/tray/          UI công khai bằng Tkinter
-tests/               Kiểm thử tự động
-report/              Kiến trúc, giao thức và kế hoạch kiểm thử
-shared/              Dữ liệu tên miền giả lập an toàn
-scripts/             Cài đặt, chạy server/agent/test
-PRIVACY.md           Bản kê dữ liệu và chính sách MVP
-```
+Kiểm tra dependency ngày 25/11/2026 bằng pip-audit: không thấy lỗ hổng đã công bố trong requirements tại thời điểm kiểm tra. Đã xem dashboard desktop và trang trẻ ở viewport 390px, lưu lịch 336 ô và tải báo cáo trên DB demo tạm; chữ tiếng Việt rõ, không thấy lỗi console hoặc tràn ngang toàn trang.
 
-## Cấu hình Agent
+Xem [trạng thái theo tiêu chí](report/integration-status.md) và [checklist nghiệm thu](report/test-plan.md). Chưa hoàn tất Windows Service/SYSTEM/IPC ACL, chống sửa bởi cùng user, đo Windows một giờ và thử LAN/browser/DNS thật. Không đánh dấu F1–F5 hoàn tất chỉ dựa vào test mô phỏng.
 
-Các giá trị mặc định dùng cho demo:
+## Dữ liệu và cấu trúc
 
-```text
-OGK_SERVER_URL=http://127.0.0.1:8000
-OGK_DEVICE_ID=demo-device-001
-OGK_DEVICE_TOKEN=demo-device-token
-OGK_POLL_SECONDS=15
-```
+Không thu tiêu đề cửa sổ, phím bấm, tin nhắn, tài liệu, ảnh màn hình hay URL đầy đủ. Sự kiện v2 có đúng bảy trường nghiệp vụ; mã idempotency nằm ngoài event. Cache mã hóa AES-GCM, khóa DPAPI current-user. Server mã hóa các trường văn bản nhạy cảm, không phải toàn bộ file DB. Chi tiết tại [PRIVACY.md](PRIVACY.md).
 
-Production không được dùng token demo. Enrollment lab/thu hồi đã có; vẫn cần HTTPS, rotation định kỳ, DPAPI và nhiều gia đình có ownership tách biệt.
+| Thư mục | Nội dung |
+|---|---|
+| server/app | FastAPI, model, auth, crypto, commands, template/static |
+| Agent/ogk_agent | Agent, bộ đếm, transport, cache và enforcement adapter |
+| Agent/tray | Cửa sổ Tkinter và pystray |
+| scripts | Setup, chạy server/Agent/pair/test |
+| tests | Kiểm thử tự động |
+| shared | Fixture tên miền và JSON schema |
+| report | Kiến trúc, giao thức và nghiệm thu |
 
-## Giới hạn và phạm vi an toàn
-
-Phụ huynh có thể xóa hồ sơ ở mục **Xóa hồ sơ và dữ liệu** cuối trang, nhập mã hồ sơ để xác nhận. Server xóa ngay; Agent nhận lệnh xóa cache khi reconnect. Dashboard hiển thị chờ/đã xác nhận; không tự tạo lại demo sau restart. Có form tạo hồ sơ mới và ghép lại Agent. Xem [hướng dẫn xóa và nghiệm thu](report/data-deletion.md).
-
-- Không dùng với trẻ hoặc thiết bị của người khác khi chưa có đồng thuận.
-- Không thu URL đầy đủ, tiêu đề cửa sổ, nội dung gõ phím, tin nhắn, tài liệu hoặc ảnh màn hình.
-- Chưa có TLS, đăng nhập production, Windows Service và credential rotation định kỳ. Xóa cache cần Agent mới reconnect; DNS proxy chỉ ở mức lab, không chống DoH/DoT/VPN.
-- Bản lab chỉ chạy trên loopback; không dùng như hệ thống thực tế.
-- File `shared/domain_categories.csv` chỉ chứa hostname `.example` giả lập.
-
-Xem thêm `report/architecture.md`, `report/protocol.md`, `report/test-plan.md` và `PRIVACY.md`.
+[Kiến trúc](report/architecture.md) · [Giao thức](report/protocol.md)
 

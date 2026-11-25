@@ -1,4 +1,4 @@
-param([switch]$EnableWindowsEnforcement,[switch]$EnableApplicationEnforcement,[string]$ChildWindowsUser='',[switch]$EnableDnsProxy,[string]$DnsUpstream='',[ValidateRange(1,65535)][int]$DnsPort=53)
+param([switch]$EnableWindowsEnforcement,[switch]$EnableApplicationEnforcement,[string]$ChildWindowsUser='',[switch]$EnableDnsProxy,[string]$DnsUpstream='',[ValidateRange(1,65535)][int]$DnsPort=53,[string]$ServerUrl='http://127.0.0.1:8000',[string]$TlsCaFile='',[string]$TlsPin='')
 $ErrorActionPreference = "Stop"
 $env:OGK_ENABLE_WINDOWS_ENFORCEMENT = "0"
 if ($EnableWindowsEnforcement) { $env:OGK_ENABLE_WINDOWS_ENFORCEMENT = "1"; Write-Warning "Windows lock enabled on this authorized lab machine." }
@@ -19,13 +19,17 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $env:PYTHONUTF8 = "1"
 $python = Join-Path $projectRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $python)) { throw "Missing .venv. Run scripts\setup.ps1 first." }
-$env:OGK_SERVER_URL = "http://127.0.0.1:8000"
+$env:OGK_SERVER_URL = $ServerUrl
+if ($TlsCaFile) { $env:OGK_TLS_CA_FILE=(Resolve-Path -LiteralPath $TlsCaFile).Path }
+if ($TlsPin) { $env:OGK_TLS_CERT_SHA256=$TlsPin }
 $env:OGK_DEVICE_ID = "demo-device-001"
 $env:OGK_DEVICE_TOKEN = "demo-device-token"
 Push-Location -LiteralPath (Join-Path $projectRoot "agent")
 try {
     & $python -m tray.main
+    $agentExitCode = $LASTEXITCODE
 } finally {
     Pop-Location
 }
+exit $agentExitCode
 

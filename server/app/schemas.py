@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
+from pydantic import ConfigDict
 
 
 TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
@@ -129,6 +130,21 @@ class EnrollmentIn(BaseModel):
     code: str = Field(pattern=r'^[A-Z2-9]{8}$')
 
 
+class RefreshIn(BaseModel):
+    device_id:str=Field(min_length=1,max_length=64)
+    refresh_token:str=Field(min_length=32,max_length=128)
+
+
+class CommandIn(BaseModel):
+    idempotency_key:str=Field(min_length=16,max_length=80,pattern=r'^[A-Za-z0-9_-]+$')
+    kind:Literal['lock','unlock','add_time']
+    reason:str=Field(min_length=3,max_length=250)
+
+
+class CommandAck(BaseModel):
+    status:Literal['applied','preview','failed']
+
+
 class ChildCreate(BaseModel):
     name:str=Field(min_length=1,max_length=80)
     age:int=Field(ge=6,le=17)
@@ -139,4 +155,51 @@ class ChildCreate(BaseModel):
     def real_name(cls,value):
         if not value.strip(): raise ValueError('Cần nhập tên hồ sơ')
         return value.strip()
+
+
+class DeviceCreate(BaseModel):
+    name:str=Field(min_length=1,max_length=120)
+
+
+class PinReset(BaseModel):
+    pin:str=Field(pattern=r'^\d{4,12}$')
+
+
+class BusinessEvent(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    ts:datetime
+    device_id:str=Field(min_length=1,max_length=64)
+    child_id:int=Field(gt=0)
+    type:Literal['app_start','app_stop','domain_query','blocked_app','blocked_domain','quota_warning','locked','unlock_request','override_granted']
+    subject:str=Field(max_length=128)
+    duration_sec:int=Field(ge=0,le=3600)
+    policy_id:int|None
+
+    @model_validator(mode='after')
+    def minimal(self):
+        if self.ts.tzinfo is None: raise ValueError('Timestamp must include timezone')
+        if any(character in self.subject for character in ('/','\\',':','\n','\r')): raise ValueError('Subject must not contain path, URL or content')
+        if self.type!='app_stop' and self.duration_sec!=0: raise ValueError('Only app_stop carries active-time spans')
+        if self.type in ('domain_query','blocked_domain') and not re.fullmatch(r'[a-z0-9-]+\.[a-z0-9-]+',self.subject):raise ValueError('DNS subject must be a coarse two-label name')
+        return self
+
+
+class EventEnvelope(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    idempotency_key:str=Field(min_length=16,max_length=80,pattern=r'^[A-Za-z0-9_-]+$')
+    event:BusinessEvent
+
+
+class DiagnosticIn(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    idempotency_key:str=Field(min_length=16,max_length=80,pattern=r'^[A-Za-z0-9_-]+$')
+    kind:Literal['agent_started','preview_notice','clock_rollback']
+    subject:str=Field(default='',max_length=128)
+
+    @model_validator(mode='after')
+    def limited(self):
+        if self.kind=='agent_started':
+            if not re.fullmatch(r'ogk-agent/[a-zA-Z0-9._-]{1,32}',self.subject): raise ValueError('Invalid agent version')
+        elif any(character in self.subject for character in ('/','\\',':','\n','\r')): raise ValueError('Invalid diagnostic subject')
+        return self
 

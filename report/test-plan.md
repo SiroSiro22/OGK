@@ -1,34 +1,49 @@
-# Kế hoạch kiểm thử
+# Kiểm thử và nghiệm thu
 
 ## Tự động
 
-Chạy `python -m pytest -q`. Bộ test kiểm tra:
+Từ thư mục gốc chạy:
 
-1. Health check và hai giao diện HTML.
-2. Chuẩn hóa policy, tên miền an toàn luôn thắng rule chặn.
-3. Trẻ gửi yêu cầu, phụ huynh duyệt và cộng thời gian trong ngày.
-4. Agent bị từ chối khi token sai; heartbeat, lấy policy và gửi event khi token đúng.
-5. Dữ liệu yêu cầu không hợp lệ trả HTTP 422.
+~~~powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
+~~~
 
-## Thủ công
+Ngày 25/11/2026: 84 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
 
-## Bổ sung đồng bộ và riêng tư
+Phạm vi: auth/role/CSRF/throttle; policy/weekly slots/UTC+7; active-time, idle/lock/gián đoạn và counter/grace/rollback qua restart; HMAC/version/offline; app hash và DNS; event bảy trường/idempotency; retention/xóa/ACK; AES-GCM/DPAPI/tamper; TLS/pinning trước credential; access/refresh/replay; WSS/command ACK; nhiều hồ sơ/thiết bị; admin, khôi phục và export.
 
-`python -m pytest -q`: 15 tests đạt. Các trường hợp mới xác nhận mất ACK giữ nguyên event key qua restart; retry chỉ tạo một event; key trùng với nội dung khác trả 409; thiếu key trả 422; cache cũ được nâng cấp ổn định; timestamp +07:00 quy về UTC; retention xóa event/receipt cũ và giữ đúng biên 90 ngày. Luồng đăng nhập kiểm tra CSRF, phân quyền trẻ, khóa sau 5 lần sai và thu hồi phiên khi đổi mật khẩu.
+Browser QA đã chạy trên DB demo tạm: desktop dashboard, lưu lịch 336 ô, báo cáo và child view ở 390px; không thấy lỗi console hoặc tràn ngang toàn trang. Chưa chạy UI tray/enforcement thật.
 
-Cần nghiệm thu thực tế: mở parent/child trên hai phiên trình duyệt; kiểm tra nút duyệt và lịch sử luật; dừng/bật server khi Agent đang chạy; kiểm tra reconnect không tăng trùng thời gian. Chưa kiểm chứng giao diện desktop/mobile hoặc chạy Windows liên tục một giờ trong đợt này.
+## Lab Windows bắt buộc trước khi nghiệm thu
 
-## Checklist thiết bị còn lại
+Dùng máy/VM được phép, không dùng dữ liệu trẻ thật. Ghi phiên bản Windows, Python, commit, giờ bắt đầu/kết thúc và kết quả thực đo. Giữ bí mật token, PIN, mã ghép và khóa trong mọi bằng chứng.
 
-## F1 preview — kết quả bổ sung
+| Ca | Cách kiểm tra | Điều kiện đạt | Hiện tại |
+|---|---|---|---|
+| F1-01 | Chạy Agent preview một giờ; đối chiếu đồng hồ độc lập, xen kẽ active/idle | Sai số ≤±30 giây/giờ; idle ≥300 giây và Win+L không tính | Chưa đo |
+| F1-02 | Kiểm tra sleep/resume và restart | Không cộng gián đoạn; quota/grace không reset | Chưa đo |
+| F1-03 | Đặt quota để đi qua 10/5/1 phút và hết giờ | Cảnh báo rõ; hết quota grace 60 giây rồi khóa một lần | Chưa đo |
+| F1-04 | Bật opt-in, chuyển sang ô lịch cấm | Thông báo và khóa trong ≤5 giây | Chưa đo |
+| F1-05 | Sửa policy khi Agent chạy | Nhận luật mới ≤60 giây, hiện người đặt/lý do | Chưa đo |
+| F1-06 | Offline, restart và giả lập rollback trong VM | Không cấp thêm quota; fail-open đúng hạn/boot; audit rollback không trùng | Chưa đo |
+| UI-01 | Quan sát tray, mở/đóng UI và kiểm heartbeat | Icon luôn thấy khi Agent chạy; mất UI/tray thì enforcement tắt | Chưa đo |
+| F2-01 | Executable lab vô hại, đổi tên nhưng giữ hash | Rule vẫn nhận; allow thắng block; cảnh báo trước 5 giây | Chưa đo |
+| F2-02 | Kiểm tra protected process, owner và PID đổi | Không đóng process ngoài quyền/phạm vi | Chưa đo |
+| F2-03 | Cấu hình DNS adapter VM, thử miền được duyệt 50 chặn/20 cho phép | Kết quả đúng luật/allowlist; lưu bảng từng miền | Chưa đo |
+| F2-04 | Browser qua proxy; Google/YouTube; thử DoH riêng | SafeSearch đúng trong phạm vi; ghi giới hạn; hoàn nguyên adapter trước khi tắt proxy | Chưa đo |
+| F3-01 | Tạo sự kiện, mất phản hồi, reconnect/restart | Không tăng trùng; report parent/child giống nhau | Chưa đo |
+| F3-02 | Xóa hồ sơ khi Agent online rồi offline, restart và reconnect | Xóa server; cache/credential bị xóa; ACK không trùng; không tự seed lại | Chưa đo |
+| F4-01 | Enrollment hai thiết bị, refresh qua 15 phút, thu hồi | Token cũ không đọc được; đúng thiết bị; offline được giải thích | Chưa đo |
+| F4-02 | WSS lock/unlock/+15, gửi lại mã, mất ACK | Thực thi/preview đúng một lần; +15 không cộng trùng; unlock không bỏ qua quota | Chưa đo |
+| F5-01 | Hai máy LAN TLS, CA/pin/tên máy đúng và sai | Sai bị từ chối trước credential; HTTP LAN bị từ chối | Chưa đo |
+| F5-02 | Parent/child/admin trên các phiên browser riêng | Không vượt quyền; CSRF/throttle; đổi/khôi phục thu hồi phiên | Chưa đo |
+| F5-03 | Đọc SQLite thô và sửa ciphertext trên bản sao | Trường nhạy cảm không plaintext; sửa bị từ chối; bảo toàn DB/khóa gốc | Chưa đo |
 
-22 tests đạt. Test mới: ma trận 7×48 roundtrip và từ chối sai kích thước/giá trị không boolean; quota cuối tuần và ngày UTC+7; bộ đếm monotonic 3600 giây mô phỏng; loại idle/khóa/gián đoạn dài; giữ phần giây lẻ; chạy một lần không tự cộng poll_seconds; DB cũ thêm cột; biên nửa giờ; cảnh báo 10/5/1 không lặp trong phiên.
+Chạy preview trước; chỉ bật cờ enforcement sau khi đã lưu công việc trong VM lab. Không chạy test lùi đồng hồ trên máy làm việc. Không đưa key/credential vào ảnh bằng chứng.
 
-Cần Windows lab: Win+L, idle 300 giây, sleep/resume, đổi lịch đồng bộ và đo counter một giờ bằng đồng hồ độc lập. Chưa có bằng chứng ±30 giây/giờ trên thiết bị thật. Ân hạn 60 giây, khóa opt-in, cảnh báo qua restart, clock rollback và xác minh policy offline vẫn chưa triển khai trong bản gốc này; F1 chưa được đánh dấu hoàn tất.
+## Khoảng trống kiến trúc
 
-1. Sửa policy trên dashboard và tải lại trang.
-2. Gửi yêu cầu từ child view, duyệt ở dashboard.
-3. Chạy Agent `--once`, kiểm tra trạng thái online và event mới.
-4. Dừng server, chạy Agent để tạo cache offline; bật server và xác nhận cache được gửi.
-5. Xác nhận Agent không tạo ảnh, keylog, URL đầy đủ hoặc tiêu đề cửa sổ.
+Windows Service/SYSTEM, IPC ACL và chống sửa bởi cùng user chưa triển khai. Nếu rubric yêu cầu các mục này, vẫn chưa đạt dù bảng đo trên đạt. Không chuyển Agent hiện tại sang SYSTEM trực tiếp: UI/tray và khóa phiên người dùng cần thiết kế tiến trình riêng.
+
+Mẫu biên bản mỗi ca: mã ca; commit; môi trường; cấu hình đã che bí mật; bước thực hiện; số đo; Đạt/Không đạt; đường dẫn bằng chứng; người kiểm tra; ghi chú. Chỉ đánh dấu hoàn tất tiêu chí khi cả test tự động và phép đo liên quan đạt.
 

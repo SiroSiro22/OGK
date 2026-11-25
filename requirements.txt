@@ -1,10 +1,15 @@
-fastapi==0.115.6
+fastapi==0.162.4
+starlette==1.10.0
 uvicorn[standard]==0.34.0
 SQLAlchemy==2.0.36
-Jinja2==3.1.5
+Jinja2==3.1.6
 httpx==0.28.1
-anyio==4.7.0
-pytest==8.3.4
+anyio==4.16.0
+pytest==9.0.3
 psutil==6.1.1
 dnslib==0.9.26
+cryptography==50.0.0
+Pillow==13.0.0
+pystray==0.19.5; sys_platform == 'win32'
+websockets==17.4
 

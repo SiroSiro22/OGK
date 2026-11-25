@@ -1,54 +1,54 @@
-# PRIVACY — Bản kê dữ liệu MVP
+# PRIVACY — Bản kê dữ liệu lab
 
-MVP này chỉ dùng trong phòng lab với dữ liệu minh họa. Không đưa dữ liệu của trẻ thật vào hệ thống trước khi hoàn thiện xác thực, mã hóa đường truyền, quy trình đồng thuận và xóa dữ liệu.
+OGK dùng cho lab có đồng thuận, chưa nghiệm thu triển khai với dữ liệu trẻ thật. Phụ huynh và trẻ xem cùng nguồn luật/báo cáo; Agent hiển thị cửa sổ và tray icon khi chạy.
 
-| Trường/nhóm dữ liệu | Mục đích | Thời hạn mục tiêu | Ai được truy cập |
-|---|---|---|---|
-| Parent/child/device ID và quan hệ | Phân quyền, ghép thiết bị | Đến khi xóa hồ sơ | Phụ huynh liên quan; trẻ xem hồ sơ của mình |
-| Policy: quota, lịch, app/domain, lý do, người đặt | Minh bạch và thực thi | Đến khi thay/xóa; audit tối đa 90 ngày | Phụ huynh và trẻ liên quan |
-| Sự kiện: thời điểm, device/child ID, loại, `subject`, thời lượng, policy ID | Báo cáo sử dụng tối thiểu | Tối đa 90 ngày | Phụ huynh và trẻ liên quan |
-| Yêu cầu thêm giờ/báo chặn nhầm và phản hồi | Đối thoại hai chiều | Tối đa 90 ngày | Phụ huynh và trẻ liên quan |
-| Audit: actor, thời điểm, entity, giá trị cũ/mới | Truy vết thay đổi | Tối đa 90 ngày | Phụ huynh và trẻ liên quan; admin khi xử lý sự cố được phê duyệt |
-| Device token hash | Xác thực Agent | Đến khi thu hồi hoặc xóa thiết bị | Hệ thống xác thực; admin không cần xem token gốc |
+| Dữ liệu | Mục đích | Lưu giữ/quyền đọc |
+|---|---|---|
+| Hồ sơ, tuổi, child/device ID và quan hệ | Ghép thiết bị, phân quyền | Tới khi xóa; parent và trẻ đúng hồ sơ |
+| Quota, lịch, rule, lý do/người đặt | Minh bạch và thực thi | Policy hiện tại; lịch sử tối đa 90 ngày |
+| Sự kiện tối thiểu | Báo cáo sử dụng | Tối đa 90 ngày; parent và trẻ đúng hồ sơ |
+| Yêu cầu và phản hồi | Thêm giờ/báo chặn nhầm | Tối đa 90 ngày; parent và trẻ đúng hồ sơ |
+| Audit/diagnostics/command ACK | Giải thích, chống trùng, xử lý lỗi | Tối đa 90 ngày; không chứa mật khẩu/PIN/token gốc |
+| Hash mật khẩu/PIN, session, access/refresh/cleanup token | Xác thực | Theo thời hạn/thu hồi; không hiển thị credential |
+| Mã ghép và hash IP trong throttle | Ghép một lần, giới hạn thử sai | Mã ghép 10 phút; throttle dọn sau cửa sổ kiểm soát |
+| Receipt xóa tối thiểu | Giao lệnh xóa/ACK offline | Pending tới reconnect; hoàn tất giữ tối đa 90 ngày |
 
-Với sự kiện `app_usage`, `subject` chỉ là process name đã chuẩn hóa, tối đa 128 ký tự. Bản MVP không thu URL đầy đủ, query string, tiêu đề cửa sổ, nội dung trang/tin nhắn/tài liệu, phím bấm, ảnh chụp màn hình, danh bạ hoặc dữ liệu bên thứ ba.
+## Dữ liệu sự kiện
 
-## Quyền và minh bạch
+Agent mới gửi event v2 đúng bảy trường: ts, device_id, child_id, type, subject, duration_sec, policy_id. Idempotency key nằm ngoài event. Các loại nghiệp vụ: app_start, app_stop, domain_query, blocked_app, blocked_domain, quota_warning, locked, unlock_request, override_granted. Chỉ app_stop mang khoảng active-time; server ánh xạ sang app_usage nội bộ để báo cáo tương thích.
 
-- Trẻ xem được rule đang áp dụng, dữ liệu được thu và phản hồi cho yêu cầu của mình.
-- Phụ huynh có thể xem/sửa policy và quyết định yêu cầu; mọi thay đổi được ghi audit.
-- Admin kỹ thuật không truy cập dữ liệu thường xuyên. Việc truy cập xử lý sự cố trong hệ thống hoàn chỉnh phải được phê duyệt và ghi log.
+Subject ứng dụng chỉ là tên executable, không có đường dẫn. DNS rút gọn hai nhãn cuối và lấy mẫu tối đa một lượt/miền/loại/phút, không phải tổng truy vấn; chưa dùng Public Suffix List nên co.uk có thể bị gộp. Query thô chỉ xử lý trong RAM, không lưu raw packet; logger DNS đã tắt. Diagnostic agent_started/preview_notice/clock_rollback đi endpoint riêng, không thêm trường vào event.
 
-## Xóa và retention
+Endpoint sự kiện cũ vẫn phục vụ tương thích lab. Không thu URL đầy đủ/query string, tiêu đề cửa sổ, phím bấm, nội dung trang/tin nhắn/tài liệu, ảnh màn hình, danh bạ. Hash executable được tính cục bộ; đường dẫn chỉ dùng kiểm tra an toàn, không gửi server.
 
-Mục tiêu production là tự động xóa sự kiện, yêu cầu và audit quá 90 ngày. Xóa hồ sơ phải xóa dữ liệu server, thu hồi token và gửi lệnh xóa cache tới Agent khi kết nối lại.
+## Xác thực và quyền
 
-Server dọn sự kiện, yêu cầu và audit cũ hơn 90 ngày khi khởi động và ở request đầu tiên của mỗi ngày UTC. Receipt chống trùng được dọn cùng sự kiện tương ứng; bản ghi đúng biên 90 ngày được giữ. Khi server dừng thì không có tác vụ dọn chạy nền.
+Parent quản lý nhiều hồ sơ/thiết bị trong một gia đình. Trẻ chỉ đọc/gửi yêu cầu cho hồ sơ của mình. Admin chỉ thấy số liệu vận hành tổng hợp, không có quyền đọc hồ sơ/báo cáo. Chưa có ownership nhiều gia đình.
 
-Xóa hồ sơ xóa child/device/policy, hoạt động và event receipts, yêu cầu/audit liên quan, tài khoản/PIN/phiên trẻ, mã ghép. Tài khoản parent được giữ. Receipt xóa tối thiểu (request ID, device ID, token hash, thời điểm yêu cầu/hoàn tất) phục vụ chuyển lệnh có HMAC và nhận ACK. Pending giữ đến reconnect; receipt hoàn tất dọn sau 90 ngày. Token còn lại chỉ dùng API xóa/ACK, không được truy cập hoạt động hoặc policy.
+Mật khẩu/PIN dùng scrypt với salt; session 12 giờ lưu hash, cookie HttpOnly/SameSite và Secure khi HTTPS. Có CSRF cả trước đăng nhập, throttle đăng nhập/đổi mật khẩu/ghép thiết bị, đổi/khôi phục thu hồi phiên và ghi audit. CLI khôi phục đòi quyền truy cập cục bộ; không nhận mật khẩu qua argv.
 
-Agent dừng thu thập và enforcement, xóa queue/policy/counter/credential, chỉ giữ receipt retry ACK tới khi server xác nhận. Không báo hoàn tất khi offline; nếu thiếu verifier từ trước nâng cấp thì cần dọn trực tiếp. Dùng secure_delete/checkpoint/VACUUM để xóa logic SQLite; không bảo đảm tẩy SSD, backups hoặc snapshot hệ điều hành. Không tự tạo lại hồ sơ demo sau restart.
+Thiết bị enrollment nhận access 15 phút, refresh 30 ngày xoay một lần dùng, policy signing key và cleanup token riêng. Server lưu hash token; policy key được dẫn xuất từ khóa server được DPAPI bảo vệ. Cleanup token chỉ đọc lệnh xóa/ACK, không đọc policy/hoạt động. Thu hồi offline không tức thời.
 
-Đồng bộ sự kiện dùng mã ngẫu nhiên `idempotency_key` và receipt (device ID, mã sự kiện, hash payload, event ID) để không cộng trùng khi gửi lại. Mã không chứa nội dung hoặc định danh cá nhân bổ sung. Agent ghi hàng đợi SQLite trước khi gửi, chỉ xóa sau khi nhận ACK; hàng đợi chưa mã hóa và chưa có retention tự động.
+## Mã hóa và truyền tải
 
-Đăng nhập lưu hash scrypt của mật khẩu/PIN, hash session, vai trò và thời hạn 12 giờ. Throttle lưu hash định danh/IP, số lần sai và thời hạn khóa; bản ghi cũ được dọn cùng lượt maintenance sau ít nhất 30 phút. Đổi mật khẩu thu hồi mọi phiên phụ huynh.
+- Mặc định loopback HTTP. LAN opt-in bắt buộc HTTPS/WSS và enrollment; cấm mật khẩu mặc định parent/admin.
+- Agent kiểm tra CA/tên máy, TLS tối thiểu 1.2 và SHA-256 pin trước khi gửi credential; không theo redirect.
+- Queue, credential và state cache Agent mã hóa AES-GCM với nonce ngẫu nhiên/AAD.
+- Server mã hóa các trường tên, JSON policy, subject sự kiện/yêu cầu, lý do/phản hồi, actor/giá trị audit và lý do lệnh. Metadata ID, thời điểm, số liệu/quota và hash verifier vẫn lưu rõ; không tuyên bố mã hóa toàn bộ SQLite.
+- Khóa được DPAPI current-user bảo vệ. Giữ .local/server-data.key.dpapi, khóa policy và sidecar cache cùng DB. Không commit khóa. Thay tài khoản/máy hoặc xóa khóa có thể làm mất khả năng giải mã.
+- Chuyển đổi plaintext cũ chỉ diễn ra một lần có marker; sửa ciphertext/đưa plaintext vào sau đó bị từ chối.
 
-## Biện pháp hiện có
+DPAPI current-user không chống chương trình chạy cùng tài khoản Windows hoặc người có quyền administrator. Windows Service/SYSTEM, IPC ACL và kiểm chứng quyền file triển khai còn thiếu. Chứng thư lab không tự được cài vào trust store; private key TLS giữ trên server.
 
-- Server mặc định chỉ chấp nhận loopback.
-- Device token chỉ lưu dưới dạng SHA-256 trong cơ sở dữ liệu demo.
-- Agent cache offline chỉ chứa payload tối thiểu.
-- Giao diện không hiển thị token.
-- DNS proxy chỉ xử lý query trong RAM. Không ghi raw DNS packet hoặc URL. Event DNS rút gọn còn hai nhãn cuối (không phải triển khai Public Suffix List, ví dụ co.uk bị gộp), lấy mẫu tối đa một lượt/miền/loại mỗi phút; đây là lượt ghi nhận, không phải tổng số truy vấn. Event/audit theo retention 90 ngày; trẻ và parent cùng xem báo cáo top miền. DNS log thư viện đã tắt để tránh ghi hostname đầy đủ.
-- F2 tính SHA-256 executable của tiến trình thuộc tài khoản lab được chỉ định. Đường dẫn chỉ xử lý trong RAM cục bộ/cache hash RAM, không đồng bộ. Rule gồm tên dễ hiểu/hash/action/lý do, trẻ có thể xem. Event `blocked_app` chỉ có process name/thời điểm và thời lượng 0, không lưu path; giữ cùng retention 90 ngày.
-- Mã ghép được lưu hash, dùng một lần trong 10 phút; token mới ngẫu nhiên và có thể thu hồi. Credential Agent lab đang lưu SQLite chưa mã hóa, cần DPAPI trước triển khai thật.
-- Cache chứa policy có chữ ký và trạng thái ngày/quota/grace/cảnh báo/đồng hồ cao nhất để không cấp lại quota sau restart/rollback. Không chứa nội dung hay tiêu đề cửa sổ.
+## Retention, export và xóa
 
-## Còn thiếu trước production
+Server dọn sự kiện/receipt, yêu cầu, audit, diagnostics và lệnh quá 90 ngày lúc khởi động và request đầu ngày UTC. Biên đúng 90 ngày được giữ; server dừng không có maintenance. Queue offline mã hóa nhưng chưa có retention theo tuổi: còn giữ tới ACK hoặc xóa hồ sơ.
 
-- HTTPS; đăng nhập phụ huynh/trẻ hiện có nhưng chỉ phục vụ một gia đình lab.
-- Enrollment/rotation/revocation credential hoàn chỉnh.
-- Mã hóa và quyền truy cập file cache/database phù hợp trên Windows.
-- Export và xóa dữ liệu có xác nhận server/cache; kiểm chứng retention khi chạy lâu dài.
-- Quy trình đồng thuận, ứng phó sự cố và kiểm thử bảo mật.
+Export parent tải JSON hồ sơ/policy/báo cáo tổng hợp bảy ngày, không xuất credential; không phải bản dump toàn bộ lịch sử.
+
+Xóa hồ sơ có xác nhận sẽ xóa quan hệ, policy, hoạt động/receipt, yêu cầu/audit, tài khoản/PIN/phiên trẻ, mã ghép, credential và command liên quan; parent/admin được giữ. Receipt xóa tối thiểu giữ device ID, request ID, cleanup token hash và thời điểm để Agent reconnect nhận lệnh HMAC/ACK.
+
+Agent dừng thu thập/enforcement, xóa queue/policy/counter/credential; chỉ giữ receipt tối thiểu retry ACK rồi bỏ credential khi server xác nhận. Không báo hoàn tất offline, không seed lại hồ sơ sau restart. Thiết bị cũ thiếu verifier có thể cần dọn trực tiếp. Xem [data-deletion.md](report/data-deletion.md).
+
+secure_delete/checkpoint/VACUUM hỗ trợ xóa logic SQLite, không bảo đảm tẩy SSD, backup hoặc snapshot. Cần nghiệm thu online/offline thật và quy trình đồng thuận, sự cố, backup/restore trước triển khai ngoài lab.
 

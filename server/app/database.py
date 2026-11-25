@@ -26,6 +26,7 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
         def sqlite_constraints(connection,_record):
             connection.execute('PRAGMA foreign_keys=ON')
             connection.execute('PRAGMA busy_timeout=5000')
+            connection.execute('PRAGMA secure_delete=ON')
     Base.metadata.create_all(engine)
     # Additive upgrade: preserve existing demo databases and policies.
     if target.startswith("sqlite"):
@@ -45,5 +46,14 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
         if 'deletion_token_hash' not in device_columns:
             with engine.begin() as connection:
                 connection.execute(text("ALTER TABLE devices ADD COLUMN deletion_token_hash TEXT NOT NULL DEFAULT ''"))
+        for index in inspect(engine).get_indexes('devices'):
+            if index['unique'] and index['column_names']==['child_id']:
+                name=engine.dialect.identifier_preparer.quote(index['name'])
+                with engine.begin() as connection:
+                    connection.exec_driver_sql('BEGIN IMMEDIATE')
+                    connection.exec_driver_sql('DROP INDEX '+name)
+                    connection.exec_driver_sql('CREATE INDEX '+name+' ON devices(child_id)')
+    from .storage_crypto import migrate_sensitive_text
+    migrate_sensitive_text(engine)
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

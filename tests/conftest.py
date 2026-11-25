@@ -19,6 +19,7 @@ def client(tmp_path: Path):
     database = tmp_path / "test.db"
     app = create_app(f"sqlite:///{database.as_posix()}", seed=True, loopback_only=False)
     with TestClient(app) as test_client:
+        test_client.headers['X-CSRF-Token']=test_client.get('/auth/csrf').json()['csrf_token']
         response = test_client.post('/auth/login', json={'email':'parent@ogk.local','password':'Lab-Only-Change-Me-123'})
         assert response.status_code == 200
         from server.app.auth import digest

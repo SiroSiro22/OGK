@@ -18,13 +18,15 @@ Nếu DNS adapter đang trỏ proxy, operator phải hoàn nguyên DNS theo cấ
 | POST /api/children | Parent + CSRF, tên/tuổi/PIN; device ID ngẫu nhiên chưa có token hoạt động |
 | DELETE /api/children/{id} | Parent + CSRF + X-Confirm-Delete khớp ID; xóa server ngay |
 | GET /api/deletions | Parent; tối đa 100 trạng thái gần nhất, không lộ verifier |
-| GET /api/agent/deletion | Token thiết bị hoặc token chỉ còn quyền nhận lệnh xóa; response có HMAC |
+| GET /api/agent/deletion | Cleanup token riêng của thiết bị enrollment; legacy loopback dùng verifier cũ; response có HMAC |
 | POST /api/agent/deletion/{id}/ack | Token chỉ khớp đúng device/receipt; gọi lại an toàn |
 
 Receipt pending giữ tới xác nhận; receipt completed dọn sau 90 ngày. Không giữ tên, tuổi, PIN hoặc lịch sử hoạt động trong receipt. SQLite foreign_keys được bật để từ chối event đến muộn tạo orphan sau xóa.
 
 ## Kiểm thử
 
-57 tests toàn bộ đạt. Test mới kiểm tra xóa mọi nhóm dữ liệu, thu hồi truy cập, ACK idempotent, CSRF/xác nhận/child/wrong token bị từ chối; mất phản hồi ACK/restart giữ retry tối thiểu; cache không nhận event ghi muộn; không tự seed lại; tạo hồ sơ mới; revoke rồi xóa vẫn nhận cleanup; ghép lại cùng device giữ usage chưa gửi/quota; foreign key chặn event orphan.
+84 tests toàn bộ đạt ngày 25/11/2026. Bao gồm xóa mọi nhóm dữ liệu, thu hồi truy cập, ACK idempotent, CSRF/xác nhận/child/wrong token bị từ chối; mất phản hồi ACK/restart giữ retry tối thiểu; cache không nhận event ghi muộn; không tự seed lại; tạo hồ sơ mới; revoke rồi xóa vẫn nhận cleanup; ghép lại cùng device giữ usage chưa gửi/quota; foreign key chặn event orphan. Đã kiểm tra cleanup token giữ quyền xóa qua access/refresh rotation nhưng không đọc được policy. Xóa hồ sơ cũng xóa refresh credential, command và diagnostic receipt liên quan.
+
+Cache/state/credential hiện được mã hóa AES-GCM, khóa DPAPI current-user. Receipt sau xóa chỉ giữ cleanup credential để retry ACK, bỏ sau khi xác nhận; không giữ access/refresh/policy key mới. Bảo toàn DB và sidecar khóa trước nâng cấp; xem README và PRIVACY.
 
 Chưa chạy xóa trên máy Windows lab thật hoặc DNS adapter thật trong đợt sửa code. Cần demo online/offline với server + Agent mới, kiểm tra file cache và trạng thái confirmed bằng dữ liệu lab.

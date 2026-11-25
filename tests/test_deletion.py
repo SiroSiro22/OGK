@@ -49,6 +49,7 @@ def test_restart_does_not_reseed_deleted_profile_and_can_create_new(client):
     url=str(client.app.state.SessionLocal.kw['bind'].url)
     restarted=create_app(url,seed=True,loopback_only=False)
     with TestClient(restarted) as browser:
+        browser.headers['X-CSRF-Token']=browser.get('/auth/csrf').json()['csrf_token']
         browser.post('/auth/login',json={'email':'parent@ogk.local','password':'Lab-Only-Change-Me-123'})
         assert 'Chưa có hồ sơ trẻ' in browser.get('/').text
         browser.headers['X-CSRF-Token']=digest('csrf:'+browser.cookies.get('ogk_session'))

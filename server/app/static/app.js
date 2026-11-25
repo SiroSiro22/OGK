@@ -9,6 +9,7 @@ const toast = (message, isError = false) => {
 };
 
 const lines = (value) => value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+document.querySelector('#reset-child-pin')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;try{const response=await fetch(`/api/children/${form.dataset.childId}/pin`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:form.elements.pin.value})});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'PIN phải gồm 4–12 số.');form.reset();document.querySelector('#pin-result').textContent='Đã cấp lại PIN và đăng xuất các phiên của trẻ.';}catch(error){document.querySelector('#pin-result').textContent=error.message;}finally{button.disabled=false;}});
 
 document.querySelector('#delete-profile')?.addEventListener('submit',async event=>{
   event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;
@@ -16,7 +17,11 @@ document.querySelector('#delete-profile')?.addEventListener('submit',async event
 });
 document.querySelector('#create-profile')?.addEventListener('submit',async event=>{
   event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));values.age=Number(values.age);const button=form.querySelector('button');button.disabled=true;
-  try{const response=await fetch('/api/children',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Hãy kiểm tra tên, tuổi và PIN.');location.href='/';}catch(error){document.querySelector('#create-result').textContent=error.message;button.disabled=false;}
+  try{const response=await fetch('/api/children',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Hãy kiểm tra tên, tuổi và PIN.');location.href='/?child_id='+data.id;}catch(error){document.querySelector('#create-result').textContent=error.message;button.disabled=false;}
+});
+document.querySelector('#add-device')?.addEventListener('submit',async event=>{
+  event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;
+  try{const response=await fetch(`/api/children/${form.dataset.childId}/devices`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:form.elements.name.value})});const data=await response.json();if(!response.ok)throw new Error(data.detail);location.href=`/?child_id=${data.child_id}&device_id=${encodeURIComponent(data.id)}`;}catch(error){document.querySelector('#add-device-result').textContent=error.message;button.disabled=false;}
 });
 const deletionList=document.querySelector('#deletion-status');
 if(deletionList){const refresh=async()=>{try{const response=await fetch('/api/deletions');const rows=await response.json();if(!response.ok)throw new Error(rows.detail);deletionList.replaceChildren();for(const item of rows){const node=document.createElement('li');node.textContent=`${item.device_id}: ${{pending:'Chờ thiết bị kết nối và xóa cache',confirmed:'Thiết bị đã xác nhận xóa',manual_cleanup_required:'Token cũ không còn: cần dọn cache trực tiếp tại máy lab'}[item.status]}`;deletionList.append(node);}if(!rows.length)deletionList.textContent='Không có yêu cầu xóa.';}catch(error){deletionList.textContent=error.message;}};refresh();setInterval(refresh,15000);}
@@ -26,6 +31,14 @@ document.querySelectorAll('[data-device-action]').forEach(button=>button.addEven
   try{const response=await fetch(`/api/devices/${encodeURIComponent(button.dataset.deviceId)}/${button.dataset.deviceAction}`,{method:'POST'});const data=await response.json();if(!response.ok)throw new Error(data.detail);output.textContent=data.code?`Mã ghép: ${data.code} · hết hạn sau 10 phút, dùng một lần.`:'Đã thu hồi token thiết bị.';}catch(error){output.textContent=error.message;}finally{button.disabled=false;}
 }));
 const sharedReport=document.querySelector('#shared-report');
+document.querySelectorAll('[data-device-command]').forEach(button=>button.addEventListener('click',async()=>{
+  const reason=document.querySelector('#command-reason').value.trim();const output=document.querySelector('#command-status');
+  if(reason.length<3){output.textContent='Hãy nhập lý do ít nhất 3 ký tự.';return;}
+  button.disabled=true;
+  try{const response=await fetch(`/api/devices/${button.dataset.deviceId}/commands`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idempotency_key:crypto.randomUUID(),kind:button.dataset.deviceCommand,reason})});const data=await response.json();if(!response.ok)throw new Error(data.detail);output.textContent='Đã ghi nhận lệnh, đang chờ Agent phản hồi.';}catch(error){output.textContent=error.message;}finally{button.disabled=false;}
+}));
+const commandList=document.querySelector('#command-history');
+if(commandList){const update=async()=>{try{const response=await fetch(`/api/devices/${commandList.dataset.deviceId}/commands`);const rows=await response.json();if(!response.ok)return;commandList.replaceChildren();for(const row of rows){const node=document.createElement('li');node.textContent=`${row.kind}: ${{pending:'Đang chờ',applied:'Đã áp dụng',preview:'Preview, không thực thi',failed:'Chưa thực hiện được',expired:'Hết hạn'}[row.status]} · ${row.reason}`;commandList.append(node);}}catch{}};update();setInterval(update,2000);}
 if(sharedReport){(async()=>{try{
   const response=await fetch(`/api/children/${sharedReport.dataset.childId}/report`);const data=await response.json();if(!response.ok)throw new Error(data.detail);
   document.querySelector('#report-status').textContent=`Tổng: ${Math.floor(data.total_seconds/60)} phút`;

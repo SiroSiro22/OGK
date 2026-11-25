@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from .database import make_session_factory
-from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, PairingCode, AppSetting, DataDeletion, LoginAccount, WebSession, utc_now
-from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision, EnrollmentIn
+from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, PairingCode, AppSetting, DataDeletion, LoginAccount, WebSession, DiagnosticReceipt, DeviceCredential, utc_now
+from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision, EnrollmentIn, EventEnvelope, DiagnosticIn, RefreshIn
 
 
 APP_VERSION = "0.1.0"
@@ -185,6 +185,16 @@ def seed_demo(db: Session) -> None:
     db.commit()
 
 
+def record_server_event(db,child_id,kind,key):
+    device=db.scalar(select(Device).where(Device.child_id==child_id).order_by(Device.id))
+    if not device or db.get(EventReceipt,(device.id,key)):return
+    policy=db.scalar(select(Policy).where(Policy.child_id==child_id))
+    row=UsageEvent(child_id=child_id,device_id=device.id,event_type=kind,subject='',duration_sec=0,policy_id=policy.id)
+    db.add(row);db.flush()
+    body={'ts':row.occurred_at.isoformat()+'Z','device_id':device.id,'child_id':child_id,'type':kind,'subject':'','duration_sec':0,'policy_id':policy.id}
+    db.add(EventReceipt(device_id=device.id,idempotency_key=key,payload_hash=hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest(),event_id=row.id))
+
+
 def create_app(
     database_url: str | None = None,
     *,
@@ -221,6 +231,8 @@ def create_app(
                 status_code=403,
                 content={"detail": "MVP chỉ chấp nhận kết nối từ máy cục bộ."},
             )
+        if host not in LOOPBACK_HOSTS and request.url.scheme!='https':
+            return JSONResponse({'detail':'LAN requires HTTPS'},status_code=426)
         if app.state.retention_day != today_key():
             with app.state.SessionLocal() as db:
                 purge_expired(db)
@@ -229,6 +241,7 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'"
         return response
 
     def get_db(request: Request):
@@ -267,19 +280,32 @@ def create_app(
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         if not device or not token or not hmac.compare_digest(device.token_hash, digest):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Thiết bị không hợp lệ")
+        credential=db.get(DeviceCredential,device.id)
+        if os.getenv('OGK_REQUIRE_ENROLLED_DEVICES','0')=='1' and not credential:raise HTTPException(401,'Enroll the device before LAN use')
+        if credential and credential.access_expires<=utc_now():raise HTTPException(401,'Access token expired')
         return device
+
+    from .commands import install_commands
+    install_commands(app,get_db,authenticate_device)
 
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok", "version": APP_VERSION, "scope": "local-lab"}
 
+    @app.get('/admin',response_class=HTMLResponse)
+    def admin_status(request:Request,db:Db):
+        if request.state.role!='admin':raise HTTPException(403,'Cần vai trò quản trị vận hành')
+        return TEMPLATES.TemplateResponse(request=request,name='admin.html',context={'device_count':db.scalar(select(func.count()).select_from(Device)),'online_count':db.scalar(select(func.count()).select_from(Device).where(Device.last_seen_at>utc_now()-timedelta(minutes=2))),'pending_deletions':db.scalar(select(func.count()).select_from(DataDeletion).where(DataDeletion.completed_at.is_(None)))})
+
     @app.get("/", response_class=HTMLResponse)
-    def dashboard(request: Request, db: Db):
-        child = db.scalar(select(Child).order_by(Child.id))
+    def dashboard(request: Request, db: Db,child_id:int|None=None,device_id:str|None=None):
+        child = db.get(Child,child_id) if child_id is not None else db.scalar(select(Child).order_by(Child.id))
+        if child_id is not None and not child:raise HTTPException(404,'Không tìm thấy hồ sơ')
         if not child:
             return TEMPLATES.TemplateResponse(request=request,name='empty.html',context={})
         policy = db.scalar(select(Policy).where(Policy.child_id == child.id))
-        device = db.scalar(select(Device).where(Device.child_id == child.id))
+        device = db.scalar(select(Device).where(Device.child_id == child.id,Device.id==device_id)) if device_id else db.scalar(select(Device).where(Device.child_id == child.id).order_by(Device.id))
+        if not device:raise HTTPException(404,'Không tìm thấy thiết bị của hồ sơ')
         used_sec = used_today_seconds(db, child.id)
         requests = list(
             db.scalars(
@@ -298,7 +324,8 @@ def create_app(
             )
         )
         audits = list(db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(8)))
-        since = utc_now() - timedelta(days=7)
+        local_today=(utc_now()+timedelta(hours=7)).date()
+        since = (utc_now()+timedelta(hours=7)).replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(days=6,hours=7)
         week_events = list(
             db.scalars(
                 select(UsageEvent).where(
@@ -311,9 +338,9 @@ def create_app(
         usage_by_day = [0] * 7
         labels = []
         for offset in range(6, -1, -1):
-            labels.append((utc_now().date() - timedelta(days=offset)).strftime("%d/%m"))
+            labels.append((local_today - timedelta(days=offset)).strftime("%d/%m"))
         for event in week_events:
-            age = (utc_now().date() - event.occurred_at.date()).days
+            age = (local_today - (event.occurred_at+timedelta(hours=7)).date()).days
             if 0 <= age <= 6:
                 usage_by_day[6 - age] += round(event.duration_sec / 60)
         effective = base_quota(policy) + extra_minutes(policy)
@@ -323,7 +350,10 @@ def create_app(
             name="dashboard.html",
             context={
                 "child": child,
+                'children':list(db.scalars(select(Child).order_by(Child.id))),
+                'devices':list(db.scalars(select(Device).where(Device.child_id==child.id).order_by(Device.id))),
                 "device": device,
+                'device_online':bool(device.online and device.last_seen_at and utc_now()-device.last_seen_at<timedelta(minutes=2)),
                 "policy": policy_payload(policy),
                 "used_minutes": round(used_sec / 60),
                 "remaining_minutes": remaining,
@@ -360,6 +390,7 @@ def create_app(
                 "policy": policy_payload(policy),
                 "used_minutes": used_minutes,
                 "remaining_minutes": max(0, effective - used_minutes),
+                'allowed_now':weekly_slots(policy)[(utc_now()+timedelta(hours=7)).weekday()][(utc_now()+timedelta(hours=7)).hour*2+(utc_now()+timedelta(hours=7)).minute//30],
                 "requests": items,
                 "events": list(db.scalars(select(UsageEvent).where(UsageEvent.child_id == child_id).order_by(UsageEvent.occurred_at.desc()).limit(20))),
                 "audits": list(db.scalars(select(AuditLog).where(AuditLog.entity == "policy", AuditLog.entity_id == str(policy.id)).order_by(AuditLog.created_at.desc()).limit(20))),
@@ -426,6 +457,7 @@ def create_app(
         )
         db.add(item)
         db.flush()
+        record_server_event(db,child_id,'unlock_request','server-request-'+str(item.id))
         write_audit(
             db,
             actor=f"child:{child_id}",
@@ -438,11 +470,11 @@ def create_app(
         return request_payload(item)
 
     @app.get("/api/requests")
-    def list_requests(db: Db, request_status: str | None = None) -> list[dict]:
+    def list_requests(db: Db, request_status: str | None = None,limit:int=50,offset:int=0) -> list[dict]:
         stmt = select(ChildRequest).order_by(ChildRequest.created_at.desc())
         if request_status:
             stmt = stmt.where(ChildRequest.status == request_status)
-        return [request_payload(item) for item in db.scalars(stmt)]
+        return [request_payload(item) for item in db.scalars(stmt.limit(min(200,max(1,limit))).offset(max(0,offset)))]
 
     @app.post("/api/requests/{request_id}/decision")
     def decide_request(request_id: int, payload: RequestDecision, db: Db) -> dict:
@@ -463,6 +495,7 @@ def create_app(
             policy.extra_minutes_today += item.requested_minutes
             policy.version += 1
             policy.updated_at = utc_now()
+            record_server_event(db,item.child_id,'override_granted','server-decision-'+str(item.id))
         new = request_payload(item)
         write_audit(
             db,
@@ -511,7 +544,9 @@ def create_app(
         result['issued_at'] = utc_now().isoformat()+'Z'
         result['valid_until'] = (utc_now()+timedelta(days=3)).isoformat()+'Z'
         canonical=json.dumps(result,sort_keys=True,separators=(',',':')).encode()
-        result['signature']=hmac.new(x_device_token.encode(),canonical,hashlib.sha256).hexdigest()
+        from .device_tokens import policy_key
+        signing=policy_key(db,device.id) if db.get(DeviceCredential,device.id) else x_device_token
+        result['signature']=hmac.new(signing.encode(),canonical,hashlib.sha256).hexdigest()
         return result
 
     @app.post('/api/devices/{device_id}/pair-code')
@@ -528,28 +563,48 @@ def create_app(
         return {'code':code,'expires_in_seconds':600}
 
     @app.post('/api/agent/enroll')
-    def enroll(payload: EnrollmentIn, db: Db):
+    def enroll(payload: EnrollmentIn, request:Request, db: Db):
+        from .models import LoginAttempt
+        limiter_key=hashlib.sha256(('pairing:'+(request.client.host if request.client else 'unknown')).encode()).hexdigest()
+        attempt=db.get(LoginAttempt,limiter_key)
+        if attempt and attempt.locked_until and attempt.locked_until>utc_now():raise HTTPException(429,'Pairing temporarily locked',headers={'Retry-After':'900'})
         key=hashlib.sha256(payload.code.encode()).hexdigest()
         row=db.get(PairingCode,key)
         if not row or row.used_at or row.expires_at<=utc_now():
+            now=utc_now()
+            if not attempt:attempt=LoginAttempt(key=limiter_key,failures=0,started_at=now);db.add(attempt)
+            if now-attempt.started_at>timedelta(minutes=15):attempt.failures=0;attempt.started_at=now
+            attempt.failures+=1
+            if attempt.failures>=5:attempt.locked_until=now+timedelta(minutes=15)
+            db.commit()
             raise HTTPException(401,'Mã ghép không hợp lệ hoặc đã hết hạn')
         device=db.get(Device,row.device_id)
         if not device: raise HTTPException(401,'Thiết bị đã bị xóa')
         claimed=db.execute(update(PairingCode).where(PairingCode.code_hash==key,PairingCode.used_at.is_(None),PairingCode.expires_at>utc_now()).values(used_at=utc_now())).rowcount
         if claimed!=1:
             db.rollback();raise HTTPException(401,'Mã ghép đã dùng')
-        token=secrets.token_urlsafe(32)
-        device.token_hash=hashlib.sha256(token.encode()).hexdigest()
-        device.deletion_token_hash=device.token_hash
+        from .device_tokens import issue
+        credential=issue(db,device)
         write_audit(db,actor='agent',action='device_enrolled',entity='device',entity_id=device.id)
         db.commit()
-        return {'device_id':device.id,'device_token':token}
+        return credential
+
+    @app.post('/api/agent/token/refresh')
+    def refresh_token(payload:RefreshIn,db:Db):
+        device=db.get(Device,payload.device_id)
+        if not device or not device.token_hash:raise HTTPException(401,'Device revoked or removed')
+        from .device_tokens import issue
+        credential=issue(db,device,old_refresh=payload.refresh_token)
+        if not credential:db.rollback();raise HTTPException(401,'Refresh token expired, rotated or revoked')
+        db.commit()
+        return credential
 
     @app.post('/api/devices/{device_id}/revoke')
     def revoke(device_id: str, db: Db):
         device=db.get(Device,device_id)
         if not device: raise HTTPException(404,'Không tìm thấy thiết bị')
-        if device.token_hash: device.deletion_token_hash=device.token_hash
+        if device.token_hash and not db.get(DeviceCredential,device_id):device.deletion_token_hash=device.token_hash
+        db.execute(delete(DeviceCredential).where(DeviceCredential.device_id==device_id))
         device.token_hash='';device.online=False
         write_audit(db,actor='parent@ogk.local',action='device_revoked',entity='device',entity_id=device_id)
         db.commit()
@@ -625,6 +680,55 @@ def create_app(
                 return {"accepted": True, "duplicate": True}
             raise HTTPException(409, "Event receipt conflict")
         return {"accepted": True, "duplicate": False}
+
+    @app.post('/api/agent/events/v2',status_code=202)
+    def business_event(payload:EventEnvelope,db:Db,x_device_id:Annotated[str,Header()],x_device_token:Annotated[str,Header()]):
+        device=authenticate_device(db,x_device_id,x_device_token)
+        event=payload.event
+        policy=db.scalar(select(Policy).where(Policy.child_id==device.child_id))
+        if event.device_id!=device.id or event.child_id!=device.child_id or (event.policy_id is not None and event.policy_id!=policy.id):
+            raise HTTPException(403,'Event metadata does not belong to authenticated device')
+        # Existing SQLite reports retain their app_usage span representation.
+        legacy_type='app_usage' if event.type=='app_stop' else event.type
+        canonical=event.model_dump(mode='json')
+        fingerprint=hashlib.sha256(json.dumps(canonical,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+        receipt=db.get(EventReceipt,(device.id,payload.idempotency_key))
+        if receipt:
+            if receipt.payload_hash!=fingerprint:raise HTTPException(409,'Conflicting event retry')
+            return {'accepted':True,'duplicate':True}
+        row=UsageEvent(child_id=device.child_id,device_id=device.id,occurred_at=event.ts.astimezone(timezone.utc).replace(tzinfo=None),event_type=legacy_type,subject=event.subject,duration_sec=event.duration_sec,policy_id=event.policy_id)
+        db.add(row);db.flush()
+        db.add(EventReceipt(device_id=device.id,idempotency_key=payload.idempotency_key,payload_hash=fingerprint,event_id=row.id))
+        try:db.commit()
+        except IntegrityError:
+            db.rollback();receipt=db.get(EventReceipt,(device.id,payload.idempotency_key))
+            if receipt and receipt.payload_hash==fingerprint:return {'accepted':True,'duplicate':True}
+            raise HTTPException(409,'Event receipt conflict')
+        return {'accepted':True,'duplicate':False}
+
+    @app.post('/api/agent/diagnostics',status_code=202)
+    def diagnostic(payload:DiagnosticIn,db:Db,x_device_id:Annotated[str,Header()],x_device_token:Annotated[str,Header()]):
+        device=authenticate_device(db,x_device_id,x_device_token)
+        fingerprint=hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+        receipt=db.get(DiagnosticReceipt,(device.id,payload.idempotency_key))
+        if receipt:
+            if receipt.payload_hash!=fingerprint:raise HTTPException(409,'Conflicting diagnostic retry')
+            return {'accepted':True,'duplicate':True}
+        write_audit(db,actor='agent:'+device.id,action=payload.kind,entity='child',entity_id=device.child_id,new_value={'subject':payload.subject})
+        db.add(DiagnosticReceipt(device_id=device.id,key=payload.idempotency_key,payload_hash=fingerprint))
+        try:db.commit()
+        except IntegrityError:
+            db.rollback();receipt=db.get(DiagnosticReceipt,(device.id,payload.idempotency_key))
+            if receipt and receipt.payload_hash==fingerprint:return {'accepted':True,'duplicate':True}
+            raise HTTPException(409,'Diagnostic receipt conflict')
+        return {'accepted':True,'duplicate':False}
+
+    @app.get('/api/children/{child_id}/export')
+    def export_report(child_id:int,db:Db):
+        child=get_child_or_404(db,child_id)
+        policy=db.scalar(select(Policy).where(Policy.child_id==child_id))
+        result={'profile':{'id':child.id,'name':child.name,'age':child.age},'policy':policy_payload(policy),'report':report(child_id,db),'exported_at':utc_now().isoformat()+'Z'}
+        return JSONResponse(result,headers={'Content-Disposition':f'attachment; filename="ogk-report-{child_id}.json"','Cache-Control':'no-store'})
 
     return app
 
