@@ -130,11 +130,14 @@ class RequestDecision(BaseModel):
     decision: Literal["approved", "denied"]
     response: str = Field(default="", max_length=500)
     application_sha256: str | None = Field(default=None,pattern=r'^[a-fA-F0-9]{64}$')
+    apply_to_child_ids: list[int] = Field(default_factory=list,max_length=50)
 
     @model_validator(mode='after')
     def canonical(self):
         self.response=self.response.strip()
         if self.application_sha256:self.application_sha256=self.application_sha256.lower()
+        if any(value<=0 for value in self.apply_to_child_ids):raise ValueError('Mã hồ sơ không hợp lệ')
+        self.apply_to_child_ids=sorted(set(self.apply_to_child_ids))
         return self
 
 
@@ -155,6 +158,7 @@ class AgentEvent(BaseModel):
 
 
 class Heartbeat(BaseModel):
+    activity: Literal['active','idle','unknown'] = 'unknown'
     agent_version: str = Field(default="0.1.0", max_length=32)
     status: Literal["online", "degraded"] = "online"
     used_seconds_today: int = Field(default=0,ge=0,le=172800)
@@ -182,6 +186,7 @@ class CommandAck(BaseModel):
 
 
 class ChildCreate(BaseModel):
+    avatar: Literal['cat','dog','rabbit','panda','bear','fox','robot','astronaut'] = 'cat'
     name:str=Field(min_length=1,max_length=80)
     age:int=Field(ge=6,le=17)
     pin:str=Field(pattern=r'^\d{4,12}$')

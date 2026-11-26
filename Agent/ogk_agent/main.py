@@ -355,7 +355,7 @@ class TransparentAgent:
 
     def refresh(self) -> None:
         if self.delete_if_requested(): return
-        self.client.heartbeat_state={'used_seconds_today':int(self.time_runtime.state['used']),'policy_version':int(self.policy.get('version',0))}
+        self.client.heartbeat_state={'used_seconds_today':int(self.time_runtime.state['used']),'policy_version':int(self.policy.get('version',0)),'activity':getattr(self,'activity','unknown')}
         try:
             if time.monotonic()-self.last_heartbeat>=60:
                 self.client.heartbeat();self.last_heartbeat=time.monotonic()
@@ -441,6 +441,7 @@ class TransparentAgent:
                 stop.wait(1);continue
             before=sum(self.counter.pending.values())
             active,subject=self.session_probe()
+            self.activity='active' if active else 'idle'
             self.counter.sample(now,active,subject)
             if active and subject and subject!=previous_event_subject:self.queue_app_event('app_start',subject)
             previous_event_subject=subject if active else None

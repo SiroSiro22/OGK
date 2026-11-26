@@ -18,7 +18,7 @@ def install_deletion(app,get_db):
 
     @app.post('/api/children',status_code=201)
     def create_profile(payload:ChildCreate,db=Depends(get_db)):
-        child=Child(name=payload.name,age=payload.age,parent_identity=db.info.get('identity') or 'parent@ogk.local');db.add(child);db.flush()
+        child=Child(name=payload.name,age=payload.age,avatar=payload.avatar,parent_identity=db.info.get('identity') or 'parent@ogk.local');db.add(child);db.flush()
         device=Device(id='device-'+secrets.token_hex(12),child_id=child.id,name='Máy lab của '+payload.name,token_hash='')
         db.add_all([device,Policy(child_id=child.id),LoginAccount(identity=f'child:{child.id}',password_hash=password_hash(payload.pin))])
         db.add(AuditLog(actor='parent@ogk.local',action='profile_created',entity='child',entity_id=str(child.id),new_value_json=json.dumps({'name':child.name,'age':child.age})))

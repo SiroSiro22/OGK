@@ -13,7 +13,7 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
-- 138 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 148 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
@@ -32,6 +32,10 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 Duyệt báo chặn nhầm đã nối với thay đổi policy DNS/hash thật, phản hồi và audit trong cùng transaction. Có chống gửi/duyệt trùng, grant đồng thời, expected_version để tránh ghi đè luật, GET feed có scope/lọc/phân trang và cập nhật UI 5 giây giữ bản nháp. Yêu cầu cũ được duyệt nhưng chưa sửa luật cần parent áp dụng lại; không tự cấp thêm giờ cũ.
 
 Browser QA trên DB tạm đã kiểm tra miền ra khỏi danh sách chặn/được thêm allow và cập nhật sang trang trẻ, grant, deny, hash allow, stale form 409 và giữ bản nháp. Xem request-workflow.md. Test import dùng DB tạm để không migrate/seed DB đang chạy của người dùng.
+
+Bổ sung hộp xác nhận bỏ chặn + checkbox áp dụng cho bé khác, ownership/transaction/idempotency cho toàn bộ lựa chọn, avatar theo hồ sơ, feed/thông báo gia đình và trạng thái Agent theo phút/giờ/ngày. Test Agent gắn hồ sơ thứ hai gửi 120 giây làm giảm riêng quota bé đó; heartbeat không bị cộng lại vào usage. Đã tái hiện dashboard 500 khi template mới chạy trên process cũ, thêm fallback và xác nhận trang đang mở hoạt động lại; có test bỏ context mới để chống hồi quy.
+
+Browser QA DB tạm cổng 8769: hủy rồi duyệt domain cho hai bé, kiểm tra cả hai có safe_domains mới, đổi avatar, hiện thông báo góc và viewport 390px không tràn ngang; không thấy console error. Chưa thử khóa/DNS Windows thật; các thao tác QA policy không kết nối Agent thực.
 
 ## Giới hạn triển khai
 

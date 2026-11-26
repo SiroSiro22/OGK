@@ -6,7 +6,7 @@
   <div>
     <span class="eyebrow">{{ icon('star') }} Một ngày thật cân bằng</span>
     {% set greeting_name=child.name[3:] if child.name.lower().startswith('bé ') else child.name %}
-    <h1><span class="greeting-icon">{{ icon('paw') }}</span> Chào bé {{ greeting_name }}, hôm nay con còn <em data-live-remaining>{{ remaining_minutes }} phút</em></h1>
+    <h1><span class="greeting-icon" aria-hidden="true">{{ avatar_icons.get(child.avatar,'🐱') }}</span> Chào bé {{ greeting_name }}, hôm nay con còn <em data-live-remaining>{{ remaining_minutes }} phút</em></h1>
     <p>Đã dùng <span data-live-used>{{ used_minutes }} phút</span> / <span id="child-effective-limit">{{ policy.effective_limit_minutes }}</span> phút. Con luôn có thể xem luật và gửi yêu cầu.</p>
     <div class="hero-actions"><a class="button primary" href="#child-request-form">{{ icon('message') }} Con muốn gửi lời nhắn</a>{% if request.state.role=='parent' %}<a class="button secondary" href="/">{{ icon('home') }} Về màn hình phụ huynh</a>{% endif %}</div>
   </div>

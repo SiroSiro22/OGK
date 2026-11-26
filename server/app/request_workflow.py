@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 from fastapi import Depends,HTTPException,Request,Response
 from sqlalchemy import select,func
-from .models import ChildRequest,RequestSubmission,Policy,utc_now
+from .models import Child,ChildRequest,RequestSubmission,Policy,utc_now
 from .schemas import RequestCreate,RequestDecision,normalize_request_subject
 
 
@@ -127,16 +127,24 @@ def install_requests(app,get_db,get_child_or_404,today_key,write_audit,record_se
         begin_write(db)
         item=db.get(ChildRequest,request_id)
         if not item:raise HTTPException(404,'Không tìm thấy yêu cầu')
-        packet=fingerprint(payload.model_dump())
+        packet=fingerprint(payload.model_dump(exclude={'apply_to_child_ids'} if not payload.apply_to_child_ids else set()))
         legacy_repair=item.kind=='wrong_block' and item.status=='approved' and not json.loads(item.resolution_json or '{}') and not item.decision_fingerprint and payload.decision=='approved'
         if item.status!='pending' and not legacy_repair:
             if item.decision_fingerprint==packet:return {**request_payload(item),'duplicate':True}
             raise HTTPException(409,'Yêu cầu đã được xử lý. Không thể đổi quyết định hoặc áp dụng lần nữa.')
         if payload.application_sha256 and (item.kind!='wrong_block' or target_of(item)!='application' or payload.decision!='approved'):
             raise HTTPException(422,'Chỉ chọn hash khi duyệt yêu cầu ứng dụng.')
+        if payload.apply_to_child_ids and (item.kind!='wrong_block' or payload.decision!='approved'):
+            raise HTTPException(422,'Chỉ áp dụng cho bé khác khi duyệt bỏ chặn.')
+        siblings=[]
+        for child_id in payload.apply_to_child_ids:
+            if child_id==item.child_id:continue
+            child=get_child_or_404(db,child_id)
+            siblings.append((child,db.scalar(select(Policy).where(Policy.child_id==child_id))))
         old=request_payload(item)
         policy=db.scalar(select(Policy).where(Policy.child_id==item.child_id))
         before=policy_payload(policy)
+        source_rules=json.loads(policy.application_rules_json or '[]')
         if payload.decision=='denied':
             resolution={'action':'denied','changed':False,'summary':'Phụ huynh chưa đồng ý yêu cầu. Luật và hạn mức không thay đổi.'}
         elif item.kind=='extra_time':
@@ -154,6 +162,27 @@ def install_requests(app,get_db,get_child_or_404,today_key,write_audit,record_se
             write_audit(db,actor='parent@ogk.local',action='resolve_request_policy',entity='policy',entity_id=policy.id,old_value=before,new_value=policy_payload(policy))
             record_server_event(db,item.child_id,'override_granted','server-decision-'+str(item.id))
         resolution['policy_version']=policy.version
+        applied=[]
+        for child,sibling_policy in siblings:
+            previous=policy_payload(sibling_policy)
+            if target_of(item)=='domain':effect=apply_domain_exception(sibling_policy,item)
+            else:
+                rules=json.loads(sibling_policy.application_rules_json or '[]')
+                if payload.application_sha256 and not any(rule['sha256']==payload.application_sha256 for rule in rules):
+                    chosen=next((rule for rule in source_rules if rule['sha256']==payload.application_sha256),None)
+                    if not chosen:raise HTTPException(409,'Luật ứng dụng nguồn đã thay đổi. Hãy chọn lại hash.')
+                    if len(rules)>=100:raise HTTPException(409,f'Danh sách ứng dụng của {child.name} đã đầy.')
+                    sibling_policy.application_rules_json=json.dumps([*rules,{**chosen,'action':'block'}],ensure_ascii=False)
+                if not payload.application_sha256 and not any(name.casefold()==item.subject.casefold() for name in json.loads(sibling_policy.blocked_apps_json)):
+                    if any(rule['name'].casefold()==item.subject.casefold() and rule['action']=='block' for rule in rules):raise HTTPException(422,f'{child.name} có luật SHA-256; cần chọn đúng hash.')
+                    effect={'changed':False}
+                else:effect=apply_application_exception(sibling_policy,item,payload.application_sha256)
+            if effect['changed']:
+                sibling_policy.updated_by=db.info.get('identity') or 'parent@ogk.local'
+                sibling_policy.version+=1;sibling_policy.updated_at=utc_now()
+                write_audit(db,actor='parent@ogk.local',action='shared_unblock',entity='policy',entity_id=sibling_policy.id,old_value=previous,new_value=policy_payload(sibling_policy))
+            applied.append({'child_id':child.id,'name':child.name,'changed':effect['changed'],'policy_version':sibling_policy.version})
+        if applied:resolution['applied_children']=applied
         if legacy_repair:resolution['repaired_legacy_approval']=True
         item.status=payload.decision;item.parent_response=payload.response or (item.parent_response if legacy_repair else '') or resolution['summary'][:500]
         item.decided_at=utc_now();item.resolution_json=json.dumps(resolution,ensure_ascii=False);item.decision_fingerprint=packet

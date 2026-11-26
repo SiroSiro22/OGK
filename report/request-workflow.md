@@ -29,6 +29,10 @@ Từ chối chỉ cập nhật quyết định/phản hồi, không đổi luậ
 
 ## Chống trùng và tránh mất dữ liệu đang soạn
 
+Bỏ chặn mở hộp xác nhận có tên bé và đối tượng, nút Hủy và Xác nhận. Nếu có bé khác, checkbox mặc định tắt cho phép áp dụng thêm đúng các hồ sơ được chọn trong gia đình. Server kiểm tra ownership toàn bộ trước khi sửa; một hồ sơ sai quyền hoặc danh sách allow đầy sẽ rollback toàn bộ. Ngoại lệ miền vẫn đúng phạm vi; ứng dụng dùng cùng SHA-256 được chọn, không tự cho phép hash khác. Từng policy có version/audit, resolution chính lưu danh sách đã áp dụng. Không duyệt thay các request khác hoặc tự cấp giờ cho anh chị em. Retry cần giữ cùng danh sách bé; không thêm bé vào quyết định đã xử lý.
+
+Feed gia đình poll 5 giây, hiện thông báo góc nếu yêu cầu của bé khác hoặc phần yêu cầu hiện tại nằm ngoài màn hình. Thông báo có avatar, tên, phút/đối tượng và đường dẫn tới hồ sơ; có nút đóng, tự bỏ khi xử lý. Chỉ có thông báo trong trang, không có push nền. Avatar là một trong tám icon có sẵn, không tải ảnh của trẻ lên.
+
 - client_request_id được giữ cho cùng một lần gửi khi mất ACK; receipt lưu child ID/key/request ID/hash payload, không chứa bản sao lý do. Dùng lại key với nội dung khác trả 409.
 - Hai key cho cùng ý định đang chờ trỏ về cùng một yêu cầu; lý do đã gửi được giữ nguyên, không ghi đè bằng bản nháp mới. Giao diện báo không tạo thêm bản trùng.
 - Quyết định có fingerprint. Retry cùng quyết định/nội dung trả kết quả cũ; đổi quyết định sau xử lý trả 409. BEGIN IMMEDIATE bao quanh đọc/sửa policy cho quyết định, sửa luật và lệnh +15.
@@ -45,6 +49,6 @@ Receipt xóa theo request nhờ foreign-key cascade khi retention 90 ngày hoặ
 
 ## Kiểm chứng
 
-130 test toàn bộ đạt ngày 26/11/2026. Các ca mới kiểm tra DNS exact/subdomain/category, HMAC policy, miền IDNA/dài 253 ký tự, đầu vào không hợp lệ, hash allow chỉ đúng ứng dụng, deny không sửa luật, retry/concurrent grant, submission alias, stale version, danh sách allow đầy rollback, scope/pagination, dữ liệu cũ, AES-GCM và receipt retention/xóa.
+148 test toàn bộ đạt ngày 26/11/2026. Các ca mới kiểm tra DNS exact/subdomain/category, HMAC policy, miền IDNA/dài 253 ký tự, đầu vào không hợp lệ, hash allow chỉ đúng ứng dụng, deny không sửa luật, retry/concurrent grant, submission alias, stale version, danh sách allow đầy rollback, scope/pagination, dữ liệu cũ, AES-GCM và receipt retention/xóa.
 
 Browser QA trên DB demo tạm cổng 8767: tạo báo chặn miền → parent nhận tự động → duyệt → blocked_domains còn other.example, safe_domains có games.example → trẻ nhận phản hồi và luật mới không reload. Đã kiểm tra cộng 30 phút, từ chối giữ luật, app SHA-256 đổi sang allow, bộ lọc, bộ đếm và giữ bản nháp. Form luật cũ bị 409, chủ động tải bản mới thành công. Không khóa Windows, terminate app hoặc đổi DNS adapter thật trong lần kiểm tra này.

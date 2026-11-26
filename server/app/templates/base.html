@@ -1,4 +1,5 @@
 {% from 'ui.html' import icon %}
+{% set avatar_icons=avatar_icons|default({'cat':'🐱','dog':'🐶','rabbit':'🐰','panda':'🐼','bear':'🐻','fox':'🦊','robot':'🤖','astronaut':'🧑‍🚀'}) %}
 {% set child_mode=(request_view_parent is defined and not request_view_parent) or request.state.role=='child' %}
 <!doctype html>
 <html lang="vi">
@@ -47,6 +48,7 @@
       <div class="section-intro"><span class="eyebrow">Dễ tìm, dễ quản lý</span><h2 id="settings-heading">Góc quản lý gia đình</h2><p>Mở từng thẻ để xem cài đặt. Dữ liệu chỉ thay đổi khi bạn bấm xác nhận trong form.</p></div>
       <div class="settings-grid">
         <a class="setting-card account-shortcut" href="/account"><span class="setting-icon">{{ icon('heart') }}</span><span><strong>Thông tin phụ huynh</strong><small data-parent-name>{{ request.state.display_name }}</small><small>Họ tên, liên hệ và mã khôi phục tài khoản</small></span>{{ icon('arrow-right') }}</a>
+        {% if child is defined %}<details class="setting-card avatar-settings"><summary><span class="setting-icon peach">{{ icon('paw') }}</span><span><strong>Nhân vật của {{ child.name }}</strong><small>Chọn icon để dễ nhận ra bé</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="avatar-form" data-child-id="{{ child.id }}"><label>Chọn icon riêng cho bé<select name="avatar">{% for key,value in avatar_icons.items() %}<option value="{{ key }}" {% if key==child.avatar %}selected{% endif %}>{{ value }} {{ {'cat':'Mèo','dog':'Cún','rabbit':'Thỏ','panda':'Gấu trúc','bear':'Gấu','fox':'Cáo','robot':'Robot','astronaut':'Phi hành gia'}[key] }}</option>{% endfor %}</select></label><button type="submit">Lưu nhân vật</button><p role="status" id="avatar-status"></p></form></div></details>{% endif %}
         <details class="setting-card auth-settings" id="password-settings"><summary><span class="setting-icon">{{ icon('key') }}</span><span><strong>Đổi mật khẩu phụ huynh</strong><small>Bảo vệ tài khoản của gia đình</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="change-password"><label>Mật khẩu hiện tại<input name="current_password" type="password" autocomplete="current-password" required></label><label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button type="submit" class="button primary">Lưu và đăng xuất các phiên</button><p role="status" id="password-message"></p></form></div></details>
         {% if child is defined %}
         <details class="setting-card" id="family-profile-settings"><summary><span class="setting-icon peach">{{ icon('user-plus') }}</span><span><strong>Thêm hồ sơ trẻ</strong><small>Mỗi bạn nhỏ có luật và báo cáo riêng</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="create-profile"><label>Tên hồ sơ<input name="name" required maxlength="80" placeholder="Tên gọi của con"></label><label>Tuổi<input name="age" type="number" min="6" max="17" value="11" required></label><label>PIN cho trẻ<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" autocomplete="new-password" required></label><button type="submit" class="button primary">Tạo hồ sơ</button><p id="create-result" role="status"></p></form></div></details>
@@ -62,6 +64,10 @@
     <footer class="site-footer">{{ icon('heart') }} Minh bạch với con. Đồng hành cùng gia đình. <span>Bản thử nghiệm trong phòng lab</span></footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  {% if request.state.role=='parent' and not child_mode and not auth_page|default(false) %}
+  <aside id="family-notifications" class="family-notifications" aria-label="Yêu cầu mới từ các bé" aria-live="polite"></aside>
+  <script src="/static/family.js"></script>
+  {% endif %}
   <script src="{{ url_for('static', path='/app.js') }}"></script>
   <script src="{{ url_for('static', path='/requests.js') }}"></script>
   <script src="{{ url_for('static', path='/ui.js') }}"></script>

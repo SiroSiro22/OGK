@@ -2,7 +2,7 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-Bản tích hợp lab đã có 138 test đạt ngày 26/11/2026. Có chế độ foreground và bộ cài Service SYSTEM + tray tách quyền qua IPC. Chưa xác nhận nghiệm thu toàn bộ: cài/chạy SCM thật, đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab.
+Bản tích hợp lab đã có 148 test đạt ngày 26/11/2026. Có chế độ foreground và bộ cài Service SYSTEM + tray tách quyền qua IPC. Chưa xác nhận nghiệm thu toàn bộ: cài/chạy SCM thật, đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab.
 
 ## Cài hoặc cập nhật
 
@@ -94,7 +94,17 @@ Duyệt tên miền sẽ thêm ngoại lệ cho phép và bỏ luật chặn tro
 
 Hai trang tự cập nhật yêu cầu/phản hồi/luật mỗi 5 giây, có lọc và phân trang. Form đang sửa không bị mất; phiên bản cũ không ghi đè luật vừa duyệt. Yêu cầu chặn nhầm đã duyệt bằng bản cũ có nút áp dụng lại, không tự cấp lại giờ. Xem [chi tiết và kịch bản kiểm tra](report/request-workflow.md).
 
+**Bỏ chặn cho con** mở hộp xác nhận tên miền/ứng dụng và tên bé. Các ô **Áp dụng cho cả bé …** chỉ liệt kê bé trong cùng gia đình, mặc định không chọn. Chỉ khi xác nhận mới sửa policy; các hồ sơ được chọn cập nhật trong cùng giao dịch và có audit riêng. Lựa chọn này không áp dụng cho cộng giờ hoặc từ chối. Không tự duyệt các yêu cầu khác đang chờ.
+
+Phần **Các bạn nhỏ trong gia đình** hiển thị avatar, phút còn lại và trạng thái từng bé. Chọn nhân vật khi tạo hồ sơ hoặc mở thẻ **Nhân vật của …** trong Góc quản lý gia đình. Khi đang xem phần khác, yêu cầu chờ xuất hiện ở góc với tên/avatar và nút đến đúng hồ sơ. Đây là thông báo trong trang web; trang đóng không phát thông báo hệ điều hành.
+
+Trạng thái là **Đang sử dụng máy**, **Đang nghỉ hoặc máy đang khóa**, **Hoạt động … phút/giờ/ngày trước** hoặc **Chưa kết nối Agent**. Ứng dụng gần đây chỉ hiển thị tên executable đã ghi nhận, không suy đoán nội dung bé đang làm. Agent cũ chưa gửi activity chỉ hiện đang kết nối.
+
+**Tạo hồ sơ thứ hai không tự chuyển Agent của bé đầu sang bé mới.** Chọn đúng hồ sơ/thiết bị → tạo mã ghép → dừng Agent, chạy `pair-agent.ps1 -Code ...` và mở lại Agent. Mỗi phiên Agent/cache gắn với một thiết bị/hồ sơ; đăng nhập trang trẻ hoặc đổi hồ sơ trên dashboard không chuyển cảm biến Windows. Thời gian chỉ giảm khi Agent gửi active-time, cập nhật theo kỳ sync (mặc định 15 giây), hiển thị làm tròn đến phút. Không trừ giờ chỉ vì mở trang web, khi idle/khóa máy hoặc chưa ghép Agent. Test tích hợp xác nhận 120 giây từ Agent bé thứ hai chỉ trừ hai phút của bé đó.
+
 Sau cập nhật, dừng server bằng Ctrl+C, chạy lại run-server.ps1 và tải lại trang bằng Ctrl+F5. Agent áp policy khi đồng bộ; không cần xóa DB hay khóa DPAPI.
+
+Nếu đăng nhập xong hiện **Internal Server Error** trong lúc nâng cấp: tài khoản có thể đã đăng nhập thành công nhưng dashboard đang dùng template mới với process Python cũ. Đã thêm fallback cho avatar/trạng thái để tránh lỗi này và test hồi quy. Vẫn cần dừng/chạy lại server để nạp route/model/migration mới, sau đó Ctrl+F5; không đăng ký lại hoặc xóa DB. Khi endpoint gia đình chưa nạp, giao diện hiển thị hướng dẫn khởi động lại.
 
 ## HTTPS/WSS trong LAN lab
 
@@ -160,7 +170,7 @@ Miễn chặn cố định có tongdai111.vn và school.example (placeholder lab
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-138 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
+148 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
 
 Kiểm tra dependency ngày 25/11/2026 bằng pip-audit: không thấy lỗ hổng đã công bố trong requirements tại thời điểm kiểm tra. Đã xem dashboard desktop và trang trẻ ở viewport 390px, lưu lịch 336 ô và tải báo cáo trên DB demo tạm; chữ tiếng Việt rõ, không thấy lỗi console hoặc tràn ngang toàn trang.
 

@@ -19,11 +19,13 @@ from .database import make_session_factory
 from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, PairingCode, AppSetting, DataDeletion, LoginAccount, WebSession, DiagnosticReceipt, DeviceCredential, utc_now
 from .schemas import AgentEvent, Heartbeat, PolicyUpdate, EnrollmentIn, EventEnvelope, EventBatch, DiagnosticIn, RefreshIn
 from .request_workflow import request_payload
+from .family import AVATARS, presence
 
 
 APP_VERSION = "0.1.0"
 APP_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=str(APP_DIR / "templates"))
+TEMPLATES.env.globals['avatar_icons']=AVATARS
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 
@@ -356,6 +358,7 @@ def create_app(
                 'devices':list(db.scalars(select(Device).where(Device.child_id==child.id).order_by(Device.id))),
                 "device": device,
                 'device_online':bool(device.online and device.last_seen_at and utc_now()-device.last_seen_at<timedelta(minutes=2)),
+                'device_presence':presence(device),
                 "policy": policy_payload(policy),
                 "used_minutes": round(used_sec / 60),
                 "remaining_minutes": remaining,
@@ -455,6 +458,8 @@ def create_app(
 
     from .request_workflow import install_requests
     install_requests(app,get_db,get_child_or_404,today_key,write_audit,record_server_event,policy_payload,used_today_seconds)
+    from .family import install_family
+    install_family(app,get_db,get_child_or_404,used_today_seconds,policy_payload)
 
     @app.get("/api/audit")
     def list_audit(db: Db, limit: int = 50) -> list[dict]:
@@ -586,6 +591,7 @@ def create_app(
     ) -> dict:
         device = authenticate_device(db, x_device_id, x_device_token)
         device.online = payload.status == "online"
+        device.activity = payload.activity
         device.last_seen_at = utc_now()
         policy=db.scalar(select(Policy).where(Policy.child_id==device.child_id))
         from .models import DeviceCommand

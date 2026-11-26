@@ -87,6 +87,7 @@ class Child(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     parent_identity: Mapped[str] = mapped_column(String(254),default='parent@ogk.local',index=True)
+    avatar: Mapped[str] = mapped_column(String(16),default='cat')
     name: Mapped[str] = mapped_column(EncryptedText('children.name'))
     age: Mapped[int] = mapped_column(Integer, default=11)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -105,6 +106,7 @@ class Device(Base):
     token_hash: Mapped[str] = mapped_column(String(64))
     deletion_token_hash: Mapped[str] = mapped_column(String(64),default='')
     online: Mapped[bool] = mapped_column(Boolean, default=False)
+    activity: Mapped[str] = mapped_column(String(16),default='unknown')
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     child: Mapped[Child] = relationship(back_populates="device")

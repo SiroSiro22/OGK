@@ -38,6 +38,9 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
                 for name,definition in additions.items():
                     if name not in present:connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {definition}'))
         with engine.begin() as connection:
+            for table,column,definition in (('children','avatar',"TEXT NOT NULL DEFAULT 'cat'"),('devices','activity',"TEXT NOT NULL DEFAULT 'unknown'")):
+                if column not in {item['name'] for item in inspect(engine).get_columns(table)}:
+                    connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {column} {definition}'))
             connection.execute(text("UPDATE web_sessions SET identity=CASE WHEN role='parent' THEN 'parent@ogk.local' WHEN role='admin' THEN 'admin@ogk.local' ELSE 'child:'||child_id END WHERE identity=''"))
             for table,column in (('children','parent_identity'),('audit_logs','owner_identity'),('data_deletions','owner_identity')):
                 connection.exec_driver_sql(f'CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table}({column})')

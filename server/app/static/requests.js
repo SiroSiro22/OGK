@@ -36,7 +36,7 @@
         let hint=item.kind==='extra_time'?`Duyệt sẽ cộng ${item.requested_minutes} phút cho hôm nay, không bỏ qua lịch tuần.`:item.target_type==='domain'?`Duyệt sẽ cho phép ${item.subject} và miền con; bỏ luật chặn trong phạm vi đó. Giữ luật miền cha cho các miền khác.`:'Chỉ hash được chọn hoặc cảnh báo theo tên phù hợp được thay đổi. Không mở các ứng dụng khác.';
         card.append(node('p',hint,'muted'));
         const label=node('label','Phản hồi cho trẻ');const input=node('input',undefined,'response-input');input.maxLength=500;input.placeholder='Để trống để gửi giải thích tự động';input.value=draft.response||'';label.append(input);card.append(label);
-        const actions=node('div',undefined,'decision-row');const approve=node('button',item.needs_policy_resolution?'Áp dụng luật cho yêu cầu cũ':'Duyệt và áp dụng','button small approve');approve.type='button';approve.dataset.decision='approved';actions.append(approve);
+        const actions=node('div',undefined,'decision-row');const approve=node('button',item.needs_policy_resolution?'Áp dụng luật cho yêu cầu cũ':item.kind==='wrong_block'?'Bỏ chặn cho con':'Duyệt và áp dụng','button small approve');approve.type='button';approve.dataset.decision='approved';actions.append(approve);
         if(item.status==='pending'){const deny=node('button','Từ chối','button small deny');deny.type='button';deny.dataset.decision='denied';actions.append(deny);}card.append(actions);
       }
       return card;
@@ -74,7 +74,7 @@
       const response=await fetch(`/api/children/${list.dataset.childId}/requests?${query}`);const data=await response.json();if(!response.ok)throw new Error(errorText(data));
       if(pageOffset!==offset||selection!==filter.value){forceAfterLoad=true;return;}
       policy=data.policy;items=data.items;const signature=JSON.stringify([data.items,data.policy.version]);
-      const editing=list.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea');
+      const editing=Boolean(document.querySelector('.unblock-dialog[open]'))||(list.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea'));
       if(force||(!editing&&signature!==revision)){renderRequests(items);revision=signature;}
       status.textContent=editing?'Có thể có cập nhật; nội dung phản hồi đang nhập được giữ.':`Tự cập nhật mỗi 5 giây · ${data.pending_count} yêu cầu đang chờ. Luật được Agent áp dụng khi đồng bộ.`;
       document.querySelector('#pending-request-count')?.replaceChildren(String(data.pending_count));
@@ -97,8 +97,14 @@
     try{
       const payload={decision:button.dataset.decision,response:card.querySelector('.response-input').value};
       const hash=card.querySelector('.application-hash')?.value;if(hash&&payload.decision==='approved')payload.application_sha256=hash;
+      const item=items.find(row=>row.id===Number(card.dataset.requestId));
+      if(payload.decision==='approved'&&item?.kind==='wrong_block'){
+        if(!window.ogkConfirmUnblock)throw new Error('Hãy tải lại trang để mở hộp xác nhận bỏ chặn.');
+        const selected=await window.ogkConfirmUnblock(item,hash);if(selected===null)return;
+        if(selected.length)payload.apply_to_child_ids=selected;
+      }
       const response=await fetch(`/api/requests/${card.dataset.requestId}/decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(errorText(data));
-      toast(data.resolution.summary);await refresh(true);
+      toast(data.resolution.summary);await refresh(true);document.dispatchEvent(new Event('ogk:refresh-requests'));
     }catch(error){toast(error.message,true);if(error.message.includes('đã được xử lý'))await refresh(true);}finally{controls.forEach(control=>control.disabled=false);}
   });
   filter.addEventListener('change',()=>{offset=0;refresh(true);});document.querySelector('#requests-prev').addEventListener('click',()=>{offset=Math.max(0,offset-20);refresh(true);});document.querySelector('#requests-next').addEventListener('click',()=>{offset+=20;refresh(true);});
