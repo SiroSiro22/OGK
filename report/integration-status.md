@@ -13,11 +13,13 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
+- Cập nhật Service: UI bỏ quota/lệnh khóa chờ khi mất IPC, từ chối action/metadata sai và không khóa theo kết nối cũ. Có test listener IPC thật bị ngắt, idle không đọc foreground, repair mã ghép nguyên tử giữ cache/key và không mặc định child 1. Installer/runtime/helper được parse trên PowerShell 5.1; runtime tách biệt đã xác minh native dependencies. Mã ghép có thể nhập sau bước cài dependency; có helper sửa mã khi Service dừng. Tài khoản OGKLab đã tồn tại, nhưng chưa có kết quả SCM/SYSTEM/ACL trong phiên lab để đánh dấu đạt.
+
 - Lượt preview Windows bổ sung: quota ba phút vào grace ở 181 giây; grace đo 60,329 giây; restart giữ nguyên grace/counter và không phát lại cảnh báo một phút. Ngưỡng 10/5 được kiểm qua các thay đổi quota riêng, lịch cấm có quyết định preview. Không tăng tốc clock, không tự khóa thêm; chưa thay phép đo một giờ hoặc nghiệm thu khóa do policy. Chi tiết và đường dẫn JSON trong host-acceptance-2026-11-26.md.
 
-- Kiểm tra trực tiếp trên Windows hiện tại: Agent 48 giây/server 45 giây sau khoảng 50 giây, policy version mới tới sau 6,56 giây, báo cáo parent/child khớp; native adapter đóng đúng ứng dụng mẫu sau 5,015 giây và khóa màn hình một lần có xác nhận. DNS cổng 53 UDP/TCP và CNAME SafeSearch được thử thật; đã sửa forwarding với upstream không đáp TCP. Xem host-acceptance-2026-11-26.md để phân biệt smoke test với các tiêu chí còn chưa đo. Service chưa cài vì chưa có tài khoản lab tiêu chuẩn dành riêng.
+- Kiểm tra trực tiếp trên Windows hiện tại: Agent 48 giây/server 45 giây sau khoảng 50 giây, policy version mới tới sau 6,56 giây, báo cáo parent/child khớp; native adapter đóng đúng ứng dụng mẫu sau 5,015 giây và khóa màn hình một lần có xác nhận. DNS cổng 53 UDP/TCP và CNAME SafeSearch được thử thật; đã sửa forwarding với upstream không đáp TCP. Xem host-acceptance-2026-11-26.md để phân biệt smoke test với các tiêu chí còn chưa đo. Tài khoản OGKLab hiện đã có; SCM/SYSTEM và tray trong phiên đó chưa được nghiệm thu.
 
-- 181 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 194 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
@@ -49,7 +51,7 @@ Browser QA DB tạm cổng 8769: hủy rồi duyệt domain cho hai bé, kiểm 
 
 Đã bổ sung snapshot audit trước/sau cho avatar, profile tài khoản, credential/recovery revision, enrollment/rotation/revoke, policy khi cộng giờ và ACK; không ghi bí mật/hash verifier hoặc sao chép số điện thoại. Thu hồi cũng hủy mã ghép đang chờ; CLI recovery parent vô hiệu mã khôi phục cũ. Snapshot lịch sử thiếu dữ liệu không được dựng lại. Có test migration revision, chống lặp ACK và mã ghép sau revoke.
 
-Có manifest miễn chặn riêng cho trường học/dịch vụ khẩn cấp, kiểm tra cấu trúc trước startup; fixture không được tính là tên miền thực đã cấu hình. Chưa có manifest trường học/dịch vụ thực do operator duyệt trên máy này. Script prepare-acceptance đã chạy chỉ đọc: 21 ca NOT_RUN, Service/ACL chưa cài. Mẫu bằng chứng ở `.local/acceptance`, không có phép đo khóa/DNS/SCM thực phát sinh.
+Có manifest miễn chặn riêng cho trường học/dịch vụ khẩn cấp, kiểm tra cấu trúc trước startup; fixture không được tính là tên miền thực đã cấu hình. Chưa có manifest trường học/dịch vụ thực do operator duyệt trên máy này. Script prepare-acceptance chỉ tạo mẫu 21 ca NOT_RUN; các phép đo native foreground sau đó được ghi riêng trong biên bản host. Chưa có kết quả SCM/SYSTEM hoặc ACL thực tế để đánh dấu đạt.
 
 Đăng ký phụ huynh có thông tin hồ sơ, consent, mã khôi phục dùng một lần, sửa thông tin riêng và thu hồi phiên đúng chủ tài khoản. Có test hai gia đình không đọc/sửa chéo, đăng ký/khôi phục đồng thời và migration DB/phiên cũ. Người đặt policy/lệnh/thông báo Agent lấy từ chủ tài khoản thực. Email/SMS xác minh chưa cấu hình; xóa tài khoản parent và mời thêm người cùng quản lý chưa có giao diện.
 

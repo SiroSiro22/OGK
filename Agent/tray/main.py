@@ -104,13 +104,16 @@ class AgentWindow:
             if kind=='status':
                 message,policy=value;self.status.set(message)
                 if policy:self.remaining.set(f"Thời gian còn lại: {policy.get('remaining_minutes','?')} phút")
+                else:self.remaining.set('Thời gian còn lại: đang chờ xác nhận')
                 if self.tray_ready and any(marker in message for marker in ('Còn không quá','ân hạn','Ngoài lịch','Ứng dụng','bị hạn chế','đồng hồ lùi')):
                     try:self.tray_icon.notify(message,'OGK · Trạng thái và lý do')
                     except Exception:self.tray_ready=False
         if self.ui_alive: self.root.after(100,self.heartbeat)
 
     def open_child_view(self) -> None:
-        child_id = self.agent.policy.get("child_id", 1)
+        child_id = self.agent.policy.get("child_id")
+        if type(child_id) is not int or child_id<1:
+            self.status.set('Chưa nhận được hồ sơ từ Agent. Hãy kết nối hoặc ghép thiết bị trước.');return
         webbrowser.open(f"{self.agent.config.server_url}/child-view/{child_id}")
 
     def open_dashboard(self) -> None:

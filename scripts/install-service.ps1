@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$ChildWindowsUser,
-    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Z2-9]{8}$')][string]$PairCode,
+    [ValidatePattern('^([A-Z2-9]{8})?$')][string]$PairCode='',
     [string]$ServerUrl='http://127.0.0.1:8000',
     [string]$TlsCaFile='',
     [string]$TlsPin='',
@@ -26,10 +26,21 @@ if ($uri.Scheme -notin @('http','https') -or $uri.UserInfo -or $uri.AbsolutePath
 if ($uri.Scheme -eq 'http' -and $uri.Host -notin @('127.0.0.1','localhost','::1')) { throw 'LAN requires HTTPS.' }
 if ($uri.Scheme -eq 'https' -and $TlsPin -notmatch '^[a-fA-F0-9]{64}$') { throw 'HTTPS requires the verified SHA-256 pin.' }
 if ($EnableDnsProxy -and -not $DnsUpstream) { throw 'Set -DnsUpstream to the approved IPv4 resolver.' }
+$resolvedCa=''
+if ($TlsCaFile) {
+    $resolvedCa=(Resolve-Path -LiteralPath $TlsCaFile).Path
+    if (-not (Test-Path -LiteralPath $resolvedCa -PathType Leaf)) { throw 'TLS CA must be a certificate file.' }
+}
+if ($EnableDnsProxy) {
+    $upstreamAddress=$null
+    if (-not [Net.IPAddress]::TryParse($DnsUpstream,[ref]$upstreamAddress) -or $upstreamAddress.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or [Net.IPAddress]::IsLoopback($upstreamAddress) -or $upstreamAddress.Equals([Net.IPAddress]::Any)) { throw 'DNS upstream must be a non-loopback IPv4 address.' }
+}
 $codeRoot=Join-Path $env:ProgramFiles 'OGKLab'
 $dataRoot=Join-Path $env:ProgramData 'OGKLab'
 # Never merge an existing installation, replace DPAPI keys or reuse user cache.
 if ((Test-Path -LiteralPath $codeRoot) -or (Test-Path -LiteralPath $dataRoot) -or (Get-Service OGKLabAgent -ErrorAction SilentlyContinue)) { throw 'OGKLab already exists. Follow report\windows-service.md for maintenance; no files were overwritten.' }
+$portProbe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$IpcPort)
+try { $portProbe.Start() } catch { throw 'IPC port is unavailable. Choose a free -IpcPort before installing.' } finally { $portProbe.Stop() }
 function Set-OGKAcl([string]$Path,[bool]$UiRead=$false,[bool]$AllUsersRead=$false) {
     $acl=Get-Acl -LiteralPath $Path
     $acl.SetAccessRuleProtection($true,$false)
@@ -62,11 +73,19 @@ New-Item -ItemType Directory -Path $agentRoot | Out-Null
 foreach ($name in @('ogk_agent','tray')) { Copy-Item -LiteralPath (Join-Path $projectRoot "Agent\$name") -Destination $agentRoot -Recurse }
 Copy-Item -LiteralPath (Join-Path $projectRoot 'shared') -Destination $codeRoot -Recurse
 $ca=''
-if ($TlsCaFile) { $ca=Join-Path $dataRoot 'server.crt'; Copy-Item -LiteralPath (Resolve-Path -LiteralPath $TlsCaFile).Path -Destination $ca }
+if ($resolvedCa) { $ca=Join-Path $dataRoot 'server.crt'; Copy-Item -LiteralPath $resolvedCa -Destination $ca }
 $random=New-Object byte[] 48
 $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($random) } finally { $rng.Dispose() }
 $ipcToken=[Convert]::ToBase64String($random)
+if (-not $PairCode) {
+    Write-Host 'Runtime is ready. Create a fresh pairing code on the parent dashboard now (10-minute validity).'
+    do {
+        $PairCode=(Read-Host 'New 8-character pairing code').Trim().ToUpperInvariant()
+        if ($PairCode -notmatch '^[A-Z2-9]{8}$') { Write-Warning 'Enter exactly 8 letters/digits from the dashboard.' }
+    } while ($PairCode -notmatch '^[A-Z2-9]{8}$')
+}
+$PairCode=$PairCode.ToUpperInvariant()
 $settings=@{server_url=$ServerUrl;tls_ca_file=$ca;tls_pin=$TlsPin;child_windows_user=$ChildWindowsUser;ipc_token=$ipcToken;port=$IpcPort;pair_code=$PairCode;enforcement_enabled=[bool]$EnableWindowsEnforcement;application_enforcement=[bool]$EnableApplicationEnforcement;dns_enabled=[bool]$EnableDnsProxy;dns_upstream=$DnsUpstream}
 $settings | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dataRoot 'service.json') -Encoding UTF8
 @{server_url=$ServerUrl;token=$ipcToken;port=$IpcPort} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $uiRoot 'client.json') -Encoding UTF8

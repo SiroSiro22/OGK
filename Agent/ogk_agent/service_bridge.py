@@ -27,6 +27,7 @@ class SessionBridge:
             if policy:
                 # Only display metadata; omit HMAC, policy key and credentials.
                 self.policy={key:policy[key] for key in ('child_id','remaining_minutes','version') if key in policy}
+            else:self.policy={}
 
     def exchange(self,payload):
         if not isinstance(payload,dict) or set(payload)-{'sequence','visible','active','subject','lock_ack'}:raise ValueError('Unexpected IPC data')
@@ -37,7 +38,7 @@ class SessionBridge:
             if payload['sequence']<=self.last_sequence:raise ValueError('Replayed IPC sequence')
             self.last_sequence=payload['sequence']
             self.last_seen=self.clock() if payload['visible'] else None
-            self.sample=(payload['active'],subject) if payload['visible'] else (False,None)
+            self.sample=(True,subject) if payload['visible'] and payload['active'] else (False,None)
             ack=payload.get('lock_ack')
             if ack is not None:
                 if not isinstance(ack,dict) or set(ack)!={'id','ok'} or type(ack['ok']) is not bool:raise ValueError('Invalid lock ACK')

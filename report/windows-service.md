@@ -2,7 +2,7 @@
 
 Chế độ foreground vẫn chạy như README. Chế độ Service là lựa chọn riêng cho VM/máy Windows lab được phép, dùng tài khoản trẻ không thuộc Administrators. Không chạy hai chế độ cùng lúc.
 
-Đợt này đã kiểm thử IPC/lifecycle bằng worker giả, kiểm tra cú pháp và runtime tách biệt. **Chưa cài/chạy SCM dưới SYSTEM hoặc đo khóa/ứng dụng/DNS thật.** Không ghi các mục đó là Đạt trước khi chạy checklist.
+Đã kiểm thử IPC/lifecycle với worker giả, mất kết nối qua listener loopback thật, cú pháp PowerShell 5.1 và runtime tách biệt. Đã thử native lock/app/DNS ở foreground theo biên bản host-acceptance-2026-11-26.md; **SCM dưới SYSTEM, tray trong phiên tài khoản lab và ACL/effective access vẫn chưa nghiệm thu**.
 
 ## Kiến trúc và quyền
 
@@ -54,12 +54,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\verify-service-runtime.ps1
 
 Lệnh tạo thư mục mới trong .local, cài dependency vào runtime riêng và kiểm tra Tcl/native service imports; không đăng ký Service, đổi ACL hệ thống, firewall hay DNS.
 
+Runtime hiện in bốn bước: copy Python, bootstrap pip, cài thư viện và kiểm tra native dependency. Cảnh báo PATH trong bootstrap không làm runtime lỗi vì luôn gọi Python bằng đường dẫn đầy đủ. Chỉ xem hoàn tất khi có dòng `Runtime verified at ...`; không kết luận từ riêng dòng `Successfully installed pip`.
+
 ## Cài Service — PowerShell Run as administrator
 
 Thay LAB-PC\child và mã ghép bằng giá trị thật. Script chỉ cài, **không tự start**; mặc định preview:
 
 ~~~powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install-service.ps1 -ChildWindowsUser 'LAB-PC\child' -PairCode ABCD2345
+powershell -ExecutionPolicy Bypass -File .\scripts\install-service.ps1 -ChildWindowsUser "$env:COMPUTERNAME\OGKLab"
 ~~~
 
 Nếu server LAN:
@@ -67,6 +69,8 @@ Nếu server LAN:
 ~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\install-service.ps1 -ChildWindowsUser 'LAB-PC\child' -PairCode ABCD2345 -ServerUrl https://192.168.1.10:8000 -TlsCaFile .\server.crt -TlsPin FINGERPRINT_SHA256
 ~~~
+
+Nếu không truyền `-PairCode`, installer hỏi mã sau khi runtime đã sẵn sàng. Khi thấy thông báo đó, tạo mã mới trên dashboard rồi nhập trực tiếp trong PowerShell; tránh để mã hết hạn trong lúc tải thư viện. Vẫn hỗ trợ truyền mã sẵn cho lượt chạy được chuẩn bị. IPC port, đường dẫn CA và IPv4 upstream được kiểm tra trước khi tạo thư mục cài đặt.
 
 Cờ riêng cho lab: -EnableWindowsEnforcement, -EnableApplicationEnforcement, -EnableDnsProxy -DnsUpstream <IPv4>. Bỏ các cờ thì preview/không bật proxy. Không tự sửa DNS adapter; nếu đổi trong VM phải lưu và hoàn nguyên cấu hình.
 
@@ -90,6 +94,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check-lab.ps1
 
 Sau khi tray kết nối, Service redeem mã ghép và bỏ mã khỏi service.json sau thành công. Credential giữ trong cache mã hóa; UI không đọc được. Kiểm tra heartbeat/report/luật; đóng tray phải làm Service dừng trong vài giây. Mở lại tray và Start-Service để chạy tiếp.
 
+Mất kết nối IPC sẽ xóa metadata quota cũ và lệnh khóa còn chờ ở UI. Lệnh quá hạn hoặc kết nối không còn mới không gọi khóa; UI báo không có policy hợp lệ. Khi chưa biết child_id, nút mở góc trẻ hướng dẫn ghép/kết nối thay vì tự mở hồ sơ 1. Lúc idle/khóa/mất tray, UI không đọc tên foreground process; bridge cũng bỏ subject của mẫu inactive.
+
 Kiểm tra tài khoản trẻ không ghi được Program Files/OGKLab hoặc ProgramData/OGKLab/cache, không đọc được service.json; vẫn đọc được ui/client.json. Chạy check-lab bằng admin để kiểm tra các writer ACL trên hai thư mục gốc. Kiểm tra đó không thay thế thử effective access đối với tài khoản trẻ và các file con.
 
 ## Dừng, lỗi và nâng cấp
@@ -101,7 +107,16 @@ powershell -ExecutionPolicy Bypass -File .\scripts\uninstall-service.ps1
 
 Uninstaller gỡ đăng ký SCM, giữ runtime/cache/khóa để không mất dữ liệu. Không có chống gỡ hay cơ chế ẩn. Nếu đã đổi DNS adapter, hoàn nguyên trước khi dừng proxy.
 
-Nếu code ghép hết hạn hoặc phản hồi enrollment mất: dừng Service, tạo mã mới ở dashboard, dùng editor nâng quyền thay pair_code trong ProgramData/OGKLab/service.json rồi khởi động lại với tray. Không in hoặc gửi toàn bộ file config vì có token IPC. Nhật ký Windows Application ghi loại lỗi, không ghi credential hoặc payload.
+Nếu mã ghép hết hạn hoặc phản hồi enrollment mất, dùng PowerShell admin trong thư mục code:
+
+~~~powershell
+Stop-Service OGKLabAgent
+powershell -ExecutionPolicy Bypass -File .\scripts\set-service-pair-code.ps1
+~~~
+
+Tạo mã mới trên dashboard và nhập tại lời nhắc. Lệnh chỉ chạy khi Service đang Stopped và ACL thư mục dữ liệu chỉ cấp quyền cho SYSTEM/Administrators. File JSON được thay nguyên tử; giữ nguyên IPC config, cache và khóa DPAPI. Sau đó mở tray trong đúng phiên OGKLab và Start-Service. Không cần mở/chép toàn bộ service.json; file đó có token IPC. Lệnh sửa mã không khởi động Service. Nếu bản cài cũ chưa có mã nguồn helper trong workspace, cập nhật nhánh và chạy setup trước; không xóa cache để sửa mã.
+
+Nhật ký Windows Application ghi loại lỗi, không ghi credential hoặc payload.
 
 Installer không ghi đè thư mục đã có, kể cả lần cài trước lỗi. Khi nâng cấp, dừng/gỡ Service, bảo toàn và đổi tên các thư mục cũ bằng quyền admin, rồi cài vào thư mục đích mới trống. Giữ bản cache và sidecar DPAPI, chỉ phục hồi dưới cùng SYSTEM trên cùng máy trước khi start; không trộn với cache foreground. Chờ queue đồng bộ trước khi thay bản cài. Không xóa DB/khóa để xử lý lỗi giải mã.
 

@@ -55,6 +55,8 @@ Fingerprint enrollment là mã ngẫu nhiên theo lần cài, không đọc seri
 
 Service/tray trao đổi tên executable, active/visible flag, sequence và ACK qua loopback; không chuyển URL, nội dung hoặc credential server sang UI. Worker chưa khởi động trước tray và tự dừng khi mất tray/heartbeat. Xem [Service lab](report/windows-service.md).
 
+UI không gọi foreground sensor khi inactive hoặc không hiển thị; bridge bỏ subject của mẫu inactive. Khi IPC lỗi, metadata hiển thị và lệnh khóa chưa thực hiện bị xóa khỏi RAM UI. Công cụ sửa mã enrollment chỉ thay pair_code trong service.json được ACL bảo vệ, nhập mã qua stdin, không in mã/token và không đọc cache/khóa DPAPI. File tạm nằm cùng thư mục bảo vệ, được thay nguyên tử và dọn khi lỗi.
+
 ## Retention, export và xóa
 
 Manifest miễn chặn là file hostname trường học/dịch vụ khẩn cấp do operator kiểm tra, không chứa hồ sơ trẻ. Hồ sơ chuẩn bị nghiệm thu dưới `.local/acceptance` giữ commit, phiên bản môi trường, số liệu RAM/Service/ACL và các ca chưa chạy; không tự thu hoạt động, mật khẩu hay token. Người vận hành quản lý thời hạn lưu và xóa bản bằng chứng cục bộ này. Tác vụ chuẩn bị không chạy enforcement hoặc thay DNS/firewall/Service.

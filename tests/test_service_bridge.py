@@ -160,6 +160,7 @@ def test_service_ui_only_calls_lock_adapter_while_visible(tmp_path,monkeypatch):
     path=tmp_path/'ui.json';path.write_text(json.dumps({'server_url':'http://127.0.0.1:8000','port':12345,'token':'t'*48}))
     monkeypatch.setenv('OGK_SERVICE_UI_CONFIG',str(path))
     proxy=ServiceUIProxy(AgentConfig(),lambda *_:None)
+    proxy.accept_response({'message':'Connected','policy':{'child_id':1,'remaining_minutes':5,'version':1},'action':None})
     calls=[];monkeypatch.setattr(TransparentAgent,'windows_lock',lambda:calls.append(True) or True)
     proxy.actions.put({'id':'first'});proxy.perform_ui_actions()
     assert proxy.lock_ack=={'id':'first','ok':False} and calls==[]
