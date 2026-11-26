@@ -21,14 +21,21 @@ def prepare(root=ROOT):
             cases.append({'id':columns[0],'steps':columns[1],'acceptance':columns[2],'status':'NOT_RUN','observed':None,'evidence':[],'tester':None})
     if not cases:raise ValueError('No acceptance cases found in report/test-plan.md')
     try:
+        top=subprocess.check_output(['git','rev-parse','--show-toplevel'],cwd=root,encoding='utf-8',stderr=subprocess.DEVNULL).strip()
+        if Path(top).resolve()!=root.resolve():raise ValueError('Not the project Git root')
         commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True,stderr=subprocess.DEVNULL).strip()
         dirty=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal'],cwd=root,text=True,stderr=subprocess.DEVNULL).strip())
-    except (OSError,subprocess.CalledProcessError):commit='unknown';dirty=None
+    except (OSError,ValueError,subprocess.CalledProcessError):commit='unknown';dirty=None
+    package=None
+    if (root/'LAB_BUILD.json').is_file():
+        from .lab_package import verify
+        package=verify(root)
+        if commit=='unknown':commit=package['commit'];dirty=not package['verified']
     versions={}
     for name in ('fastapi','sqlalchemy','uvicorn','pywin32','psutil','dnslib'):
         try:versions[name]=importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:versions[name]='not-installed'
-    return {'schema_version':1,'prepared_at':datetime.now(timezone.utc).isoformat(),'commit':commit,'worktree_dirty':dirty,'python':platform.python_version(),'system':platform.system(),'system_release':platform.release(),'packages':versions,'safety':{**safety_profile(),'permanent_domains':permanent_domains()},'execution_performed':False,'overall_status':'NOT_ACCEPTED','note':'Preparation and preflight are not measured Windows acceptance. Fill actual observations and evidence after each authorized lab run. Never include credentials or child data.','cases':cases}
+    return {'schema_version':1,'prepared_at':datetime.now(timezone.utc).isoformat(),'commit':commit,'worktree_dirty':dirty,'package_integrity':package,'python':platform.python_version(),'system':platform.system(),'system_release':platform.release(),'packages':versions,'safety':{**safety_profile(),'permanent_domains':permanent_domains()},'execution_performed':False,'overall_status':'NOT_ACCEPTED','note':'Preparation and preflight are not measured Windows acceptance. Fill actual observations and evidence after each authorized lab run. Never include credentials or child data.','cases':cases}
 
 
 def main():

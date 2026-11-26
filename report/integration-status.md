@@ -13,7 +13,7 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
-- 174 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 177 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
@@ -40,6 +40,8 @@ Có công cụ đo F2 với proxy + resolver đối chứng, đếm 50/20, ≥95
 Browser QA DB tạm cổng 8769: hủy rồi duyệt domain cho hai bé, kiểm tra cả hai có safe_domains mới, đổi avatar, hiện thông báo góc và viewport 390px không tràn ngang; không thấy console error. Chưa thử khóa/DNS Windows thật; các thao tác QA policy không kết nối Agent thực.
 
 ## Giới hạn triển khai
+
+Đã có công cụ xuất bản ZIP code theo commit với manifest SHA-256 từng file; không lấy DB/cache/khóa hoặc file chưa commit. Máy lab không cần Git để kiểm tra file nguồn và giữ commit trong biên bản. Setup nhận Python x64 cài theo user/Program Files/PATH; đã kiểm tra cú pháp và dò Python trên Windows PowerShell 5.1 mà không cài lại thư viện. Người dùng xác nhận có máy Windows lab riêng và sẽ chạy lệnh rồi gửi kết quả; chưa có preflight hoặc số đo từ máy lab đó.
 
 Đã bổ sung snapshot audit trước/sau cho avatar, profile tài khoản, credential/recovery revision, enrollment/rotation/revoke, policy khi cộng giờ và ACK; không ghi bí mật/hash verifier hoặc sao chép số điện thoại. Thu hồi cũng hủy mã ghép đang chờ; CLI recovery parent vô hiệu mã khôi phục cũ. Snapshot lịch sử thiếu dữ liệu không được dựng lại. Có test migration revision, chống lặp ACK và mã ghép sau revoke.
 

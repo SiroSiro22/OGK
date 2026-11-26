@@ -10,11 +10,23 @@ $candidates = @(
     "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe",
     "$env:USERPROFILE\AppData\Local\Programs\Python\Python311\python.exe",
     "$env:USERPROFILE\AppData\Local\Programs\Python\Python312\python.exe",
-    "$env:USERPROFILE\AppData\Local\Programs\Python\Python313\python.exe"
+    "$env:USERPROFILE\AppData\Local\Programs\Python\Python313\python.exe",
+    "$env:ProgramFiles\Python311\python.exe",
+    "$env:ProgramFiles\Python312\python.exe",
+    "$env:ProgramFiles\Python313\python.exe"
 )
-$basePython = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+$pythonOnPath=Get-Command python.exe -ErrorAction SilentlyContinue
+if ($pythonOnPath -and $pythonOnPath.Source -notmatch '\\WindowsApps\\') { $candidates+=@($pythonOnPath.Source) }
+$basePython=$null
+foreach ($candidate in $candidates | Select-Object -Unique) {
+    if (-not (Test-Path -LiteralPath $candidate)) { continue }
+    try {
+        $probe=& $candidate -I -c 'import sys; print(int(sys.version_info >= (3,11) and sys.maxsize > 2**32))' 2>$null
+        if ($LASTEXITCODE -eq 0 -and $probe -eq '1') { $basePython=$candidate;break }
+    } catch { continue }
+}
 if (-not $basePython) {
-    throw "Python 3.11+ was not found. Install Python from python.org with pip."
+    throw "Python 3.11+ x64 was not found. Install 64-bit Python from python.org with pip."
 }
 
 if (-not (Test-Path -LiteralPath $venvPython)) {
