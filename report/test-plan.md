@@ -8,11 +8,13 @@ Từ thư mục gốc chạy:
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-Ngày 25/11/2026: 103 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
+Ngày 26/11/2026: 130 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
 
 Phạm vi: auth/role/CSRF/throttle; policy/weekly slots/UTC+7; active-time, idle/lock/gián đoạn và counter/grace/rollback qua restart; HMAC/version/offline; app hash và DNS; event bảy trường/idempotency; retention/xóa/ACK; AES-GCM/DPAPI/tamper; TLS/pinning trước credential; access/refresh/replay; WSS/command ACK; nhiều hồ sơ/thiết bị; admin, khôi phục và export.
 
 Browser QA đã chạy trên DB demo tạm: desktop dashboard, lưu lịch 336 ô, báo cáo và child view ở 390px; không thấy lỗi console hoặc tràn ngang toàn trang. Chưa chạy UI tray/enforcement thật.
+
+Các test workflow mới bao gồm chuẩn hóa/miền dài, ngoại lệ DNS theo phạm vi, SHA-256 application, grant/deny/idempotency/concurrency, retry gửi, stale version, danh sách allow đầy rollback, IDOR/lọc/phân trang, migration dữ liệu cũ và cascade receipt. Browser QA cho cùng luồng đã chạy trên DB tạm; xem request-workflow.md.
 
 ## Lab Windows bắt buộc trước khi nghiệm thu
 

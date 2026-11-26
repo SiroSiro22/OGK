@@ -8,6 +8,8 @@ OGK dùng cho lab có đồng thuận, chưa nghiệm thu triển khai với d�
 | Quota, lịch, rule, lý do/người đặt | Minh bạch và thực thi | Policy hiện tại; lịch sử tối đa 90 ngày |
 | Sự kiện tối thiểu | Báo cáo sử dụng | Tối đa 90 ngày; parent và trẻ đúng hồ sơ |
 | Yêu cầu và phản hồi | Thêm giờ/báo chặn nhầm | Tối đa 90 ngày; parent và trẻ đúng hồ sơ |
+| Loại đối tượng yêu cầu, kết quả áp luật, fingerprint quyết định | Phân biệt domain/app, giải thích thay đổi thật và tránh duyệt hai lần | Theo yêu cầu, tối đa 90 ngày; resolution văn bản được AES-GCM bảo vệ |
+| Receipt gửi yêu cầu: child ID, mã ngẫu nhiên, request ID, hash payload | Retry mất ACK và chống tạo yêu cầu trùng | Xóa cascade cùng request/retention/hồ sơ; không chứa bản sao lý do |
 | Audit/diagnostics/command ACK, IP nguồn | Giải thích ai/lúc nào/từ đâu thay luật, chống trùng, xử lý lỗi | Tối đa 90 ngày; không chứa mật khẩu/PIN/token gốc |
 | Hash mật khẩu/PIN, session, access/refresh/cleanup token | Xác thực | Theo thời hạn/thu hồi; không hiển thị credential |
 | Fingerprint cài đặt dạng ngẫu nhiên/hash, mã ghép và hash IP trong throttle | Ghép một lần, giới hạn thử sai | Mã ghép 10 phút; throttle dọn sau cửa sổ kiểm soát |
@@ -47,6 +49,8 @@ Fingerprint enrollment là mã ngẫu nhiên theo lần cài, không đọc seri
 Service/tray trao đổi tên executable, active/visible flag, sequence và ACK qua loopback; không chuyển URL, nội dung hoặc credential server sang UI. Worker chưa khởi động trước tray và tự dừng khi mất tray/heartbeat. Xem [Service lab](report/windows-service.md).
 
 ## Retention, export và xóa
+
+Giao diện tự cập nhật feed yêu cầu theo đúng hồ sơ, gồm trạng thái/luật và audit liên quan. Browser sessionStorage chỉ giữ mã gửi và hash nội dung để retry, không giữ nguyên văn lý do. Lịch sử duyệt/từ chối vẫn giữ tới retention; không xóa lịch sử khi bỏ một luật chặn. Trẻ không có quyền duyệt, admin không đọc feed hồ sơ.
 
 Server dọn sự kiện/receipt, yêu cầu, audit, diagnostics và lệnh quá 90 ngày lúc khởi động và request đầu ngày UTC. Biên đúng 90 ngày được giữ; server dừng không có maintenance. Queue offline mã hóa được dọn sau 90 ngày theo thời điểm đưa vào queue lúc khởi động và mỗi kỳ sync, kể cả khi mất mạng; giữ đúng biên. State quota/credential không phải lịch sử sự kiện, giữ tới thay/xóa hồ sơ.
 

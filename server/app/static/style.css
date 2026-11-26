@@ -107,6 +107,12 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font
 .rules-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .chip { display: inline-block; border-radius: 999px; padding: 7px 10px; background: #eee9df; margin: 3px; font-size: 13px; }
 .chip.safe { background: #dcecdf; color: #285d42; }
+.request-card { overflow-wrap: anywhere; }
+.request-effect { padding: 10px; border-radius: 8px; background: #e6f0e8; color: #285d42; }
+.request-tools, .request-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
+.request-tools label { min-width: 150px; }
+.request-tools p { flex: 1; min-width: 150px; }
+.request-card select { max-width: 100%; }
 .muted, .empty { color: var(--muted); }
 .toast { position: fixed; right: 24px; bottom: 24px; padding: 13px 18px; background: var(--green); color: white; border-radius: 12px; box-shadow: var(--shadow); opacity: 0; transform: translateY(12px); pointer-events: none; transition: .2s; }
 .toast.show { opacity: 1; transform: translateY(0); }

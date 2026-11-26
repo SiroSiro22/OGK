@@ -17,7 +17,8 @@ from sqlalchemy.exc import IntegrityError
 
 from .database import make_session_factory
 from .models import AuditLog, Child, ChildRequest, Device, Policy, UsageEvent, EventReceipt, PairingCode, AppSetting, DataDeletion, LoginAccount, WebSession, DiagnosticReceipt, DeviceCredential, utc_now
-from .schemas import AgentEvent, Heartbeat, PolicyUpdate, RequestCreate, RequestDecision, EnrollmentIn, EventEnvelope, EventBatch, DiagnosticIn, RefreshIn
+from .schemas import AgentEvent, Heartbeat, PolicyUpdate, EnrollmentIn, EventEnvelope, EventBatch, DiagnosticIn, RefreshIn
+from .request_workflow import request_payload
 
 
 APP_VERSION = "0.1.0"
@@ -83,21 +84,6 @@ def policy_payload(policy: Policy) -> dict:
         "safe_domains": json_list(policy.safe_domains_json),
         'permanent_safe_domains':permanent_domains(),
         "updated_at": policy.updated_at.isoformat() if policy.updated_at else None,
-    }
-
-
-def request_payload(item: ChildRequest) -> dict:
-    return {
-        "id": item.id,
-        "child_id": item.child_id,
-        "kind": item.kind,
-        "requested_minutes": item.requested_minutes,
-        "subject": item.subject,
-        "reason": item.reason,
-        "status": item.status,
-        "parent_response": item.parent_response,
-        "created_at": item.created_at.isoformat(),
-        "decided_at": item.decided_at.isoformat() if item.decided_at else None,
     }
 
 
@@ -365,13 +351,14 @@ def create_app(
             context={
                 "child": child,
                 'children':list(db.scalars(select(Child).order_by(Child.id))),
+                'request_view_parent':True,
                 'devices':list(db.scalars(select(Device).where(Device.child_id==child.id).order_by(Device.id))),
                 "device": device,
                 'device_online':bool(device.online and device.last_seen_at and utc_now()-device.last_seen_at<timedelta(minutes=2)),
                 "policy": policy_payload(policy),
                 "used_minutes": round(used_sec / 60),
                 "remaining_minutes": remaining,
-                "requests": requests,
+                "requests": [request_payload(item) for item in requests],
                 "events": events,
                 "audits": audits,
                 "usage_by_day": usage_by_day,
@@ -401,11 +388,12 @@ def create_app(
             context={
                 "child": child,
                 "device": device,
+                'request_view_parent':False,
                 "policy": policy_payload(policy),
                 "used_minutes": used_minutes,
                 "remaining_minutes": max(0, effective - used_minutes),
                 'allowed_now':weekly_slots(policy)[(utc_now()+timedelta(hours=7)).weekday()][(utc_now()+timedelta(hours=7)).hour*2+(utc_now()+timedelta(hours=7)).minute//30],
-                "requests": items,
+                "requests": [request_payload(item) for item in items],
                 "events": list(db.scalars(select(UsageEvent).where(UsageEvent.child_id == child_id).order_by(UsageEvent.occurred_at.desc()).limit(20))),
                 "audits": list(db.scalars(select(AuditLog).where(AuditLog.entity == "policy", AuditLog.entity_id == str(policy.id)).order_by(AuditLog.created_at.desc()).limit(20))),
             },
@@ -424,8 +412,12 @@ def create_app(
 
     @app.put("/api/children/{child_id}/policy")
     def update_policy(child_id: int, payload: PolicyUpdate, db: Db) -> dict:
+        from .request_workflow import begin_write
+        begin_write(db)
         get_child_or_404(db, child_id)
         policy = db.scalar(select(Policy).where(Policy.child_id == child_id))
+        if payload.expected_version is not None and payload.expected_version!=policy.version:
+            raise HTTPException(409,'Luật đã thay đổi sau khi mở trang. Tải bản mới trước khi lưu để không ghi đè quyết định vừa duyệt.')
         old = policy_payload(policy)
         policy.daily_limit_minutes = payload.daily_limit_minutes
         options=json.loads(policy.dns_options_json or '{}')
@@ -449,7 +441,7 @@ def create_app(
         new = policy_payload(policy)
         write_audit(
             db,
-            actor="parent-lab",
+            actor="parent@ogk.local",
             action="update_policy",
             entity="policy",
             entity_id=policy.id,
@@ -459,69 +451,8 @@ def create_app(
         db.commit()
         return new
 
-    @app.post("/api/children/{child_id}/requests", status_code=201)
-    def create_request(child_id: int, payload: RequestCreate, db: Db) -> dict:
-        get_child_or_404(db, child_id)
-        item = ChildRequest(
-            child_id=child_id,
-            kind=payload.kind,
-            requested_minutes=payload.requested_minutes,
-            subject=payload.subject.strip().lower()[:128],
-            reason=payload.reason.strip(),
-        )
-        db.add(item)
-        db.flush()
-        record_server_event(db,child_id,'unlock_request','server-request-'+str(item.id))
-        write_audit(
-            db,
-            actor=f"child:{child_id}",
-            action="create_request",
-            entity="request",
-            entity_id=item.id,
-            new_value=request_payload(item),
-        )
-        db.commit()
-        return request_payload(item)
-
-    @app.get("/api/requests")
-    def list_requests(db: Db, request_status: str | None = None,limit:int=50,offset:int=0) -> list[dict]:
-        stmt = select(ChildRequest).order_by(ChildRequest.created_at.desc())
-        if request_status:
-            stmt = stmt.where(ChildRequest.status == request_status)
-        return [request_payload(item) for item in db.scalars(stmt.limit(min(200,max(1,limit))).offset(max(0,offset)))]
-
-    @app.post("/api/requests/{request_id}/decision")
-    def decide_request(request_id: int, payload: RequestDecision, db: Db) -> dict:
-        item = db.get(ChildRequest, request_id)
-        if not item:
-            raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu")
-        if item.status != "pending":
-            raise HTTPException(status_code=409, detail="Yêu cầu đã được xử lý")
-        old = request_payload(item)
-        item.status = payload.decision
-        item.parent_response = payload.response.strip()
-        item.decided_at = utc_now()
-        if item.kind == "extra_time" and payload.decision == "approved":
-            policy = db.scalar(select(Policy).where(Policy.child_id == item.child_id))
-            if policy.extra_minutes_date != today_key():
-                policy.extra_minutes_today = 0
-                policy.extra_minutes_date = today_key()
-            policy.extra_minutes_today += item.requested_minutes
-            policy.version += 1
-            policy.updated_at = utc_now()
-            record_server_event(db,item.child_id,'override_granted','server-decision-'+str(item.id))
-        new = request_payload(item)
-        write_audit(
-            db,
-            actor="parent-lab",
-            action=f"request_{payload.decision}",
-            entity="request",
-            entity_id=item.id,
-            old_value=old,
-            new_value=new,
-        )
-        db.commit()
-        return new
+    from .request_workflow import install_requests
+    install_requests(app,get_db,get_child_or_404,today_key,write_audit,record_server_event,policy_payload,used_today_seconds)
 
     @app.get("/api/audit")
     def list_audit(db: Db, limit: int = 50) -> list[dict]:

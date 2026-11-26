@@ -1,0 +1,20 @@
+<div class="request-tools"><label>Lọc yêu cầu<select id="request-filter"><option value="">Tất cả</option><option value="pending">Đang chờ</option><option value="approved">Đã duyệt</option><option value="denied">Từ chối</option></select></label><p id="request-live-status" role="status">Tự cập nhật mỗi 5 giây.</p></div>
+<div id="request-list" class="request-list" data-child-id="{{ child.id }}" data-role="{{ 'parent' if request_view_parent else 'child' }}">
+{% for item in requests %}
+  <section class="request-card" data-request-id="{{ item.id }}">
+    <div class="request-title"><strong>{{ 'Xin thêm ' ~ item.requested_minutes ~ ' phút' if item.kind=='extra_time' else 'Báo chặn nhầm: ' ~ item.subject }}</strong><span class="pill {{ item.status }}">{{ {'pending':'Đang chờ','approved':'Đã duyệt','denied':'Từ chối'}[item.status] }}</span></div>
+    <p>{{ item.reason }}</p>
+    {% if item.parent_response %}<p>Phụ huynh trả lời: {{ item.parent_response }}</p>{% endif %}
+    {% if item.resolution %}{% if item.resolution.summary!=item.parent_response %}<p class="request-effect">{{ item.resolution.summary }}</p>{% endif %}<small>{{ item.resolution.scope_note or '' }}</small>{% endif %}
+    {% if item.needs_policy_resolution %}<p class="request-effect">Yêu cầu được duyệt ở bản cũ, chưa xác nhận sửa luật. Phụ huynh cần áp dụng lại.</p>{% endif %}
+    {% if request_view_parent and (item.status=='pending' or item.needs_policy_resolution) %}
+      {% if item.target_type=='application' %}<label>Luật SHA-256 cần cho phép (chọn đúng tệp)<select class="application-hash"><option value="">Chỉ bỏ cảnh báo theo tên nếu có</option>{% for rule in policy.application_rules if rule.action=='block' %}<option value="{{ rule.sha256 }}">{{ rule.name }} · {{ rule.sha256[:12] }}…</option>{% endfor %}</select></label>{% endif %}
+      <p class="muted">{% if item.kind=='extra_time' %}Duyệt sẽ cộng {{ item.requested_minutes }} phút cho hôm nay; không bỏ qua lịch tuần.{% elif item.target_type=='domain' %}Duyệt sẽ cho phép {{ item.subject }} và miền con, bỏ luật chặn trong phạm vi đó; giữ luật miền cha cho các miền khác.{% else %}Chỉ hash được chọn hoặc cảnh báo theo tên phù hợp được thay đổi; không mở các ứng dụng khác.{% endif %}</p>
+      <label>Phản hồi cho trẻ<input class="response-input" maxlength="500" placeholder="Để trống để gửi giải thích tự động"></label>
+      <div class="decision-row"><button type="button" class="button small approve" data-decision="approved">{{ 'Áp dụng luật cho yêu cầu cũ' if item.needs_policy_resolution else 'Duyệt và áp dụng' }}</button>{% if item.status=='pending' %}<button type="button" class="button small deny" data-decision="denied">Từ chối</button>{% endif %}</div>
+    {% endif %}
+  </section>
+{% else %}<p class="empty">Chưa có yêu cầu.</p>{% endfor %}
+</div>
+<div class="request-pagination"><button type="button" id="requests-prev" disabled>Trang trước</button><span id="requests-page"></span><button type="button" id="requests-next" disabled>Trang sau</button></div>
+<script type="application/json" id="request-bootstrap">{{ {'items':requests,'policy':policy}|tojson }}</script>

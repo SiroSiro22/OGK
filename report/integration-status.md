@@ -1,4 +1,4 @@
-# Trạng thái tích hợp — 25/11/2026
+# Trạng thái tích hợp — 26/11/2026
 
 Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không mở rộng các bản trong MMT. Đây là bản lab có các luồng tích hợp; chưa có đủ bằng chứng nghiệm thu toàn bộ rubric.
 
@@ -13,7 +13,7 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
-- 103 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 130 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
@@ -26,6 +26,12 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 - Có check-lab chỉ đọc và runtime smoke Tcl/native service dependencies; xem windows-service.md.
 - Runtime tách biệt đã tạo và kiểm tra thành công Tcl/native service/crypto/tray, pip check đạt; không cài SCM hoặc thay ACL/DNS/firewall của máy hiện tại. Đã sửa lỗi encoding PowerShell 5.1 với đường dẫn tiếng Việt.
 - Quota cho phép ca lab ba phút; queue có retention 90 ngày. Có rate limit peer trong RAM và miễn chặn operator không gỡ được từ policy dashboard.
+
+## Yêu cầu và quyết định — cập nhật 26/11
+
+Duyệt báo chặn nhầm đã nối với thay đổi policy DNS/hash thật, phản hồi và audit trong cùng transaction. Có chống gửi/duyệt trùng, grant đồng thời, expected_version để tránh ghi đè luật, GET feed có scope/lọc/phân trang và cập nhật UI 5 giây giữ bản nháp. Yêu cầu cũ được duyệt nhưng chưa sửa luật cần parent áp dụng lại; không tự cấp thêm giờ cũ.
+
+Browser QA trên DB tạm đã kiểm tra miền ra khỏi danh sách chặn/được thêm allow và cập nhật sang trang trẻ, grant, deny, hash allow, stale form 409 và giữ bản nháp. Xem request-workflow.md. Test import dùng DB tạm để không migrate/seed DB đang chạy của người dùng.
 
 ## Giới hạn triển khai
 

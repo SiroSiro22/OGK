@@ -9,6 +9,17 @@ const toast = (message, isError = false) => {
 };
 
 const lines = (value) => value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+const buildApplicationRule = (rule = {}) => {
+  const row=document.createElement('div');row.className='app-rule';
+  for(const [field,text] of [['name','Tên ứng dụng'],['sha256','SHA-256'],['action','Hành động'],['reason','Lý do']]){
+    const label=document.createElement('label');label.textContent=text;
+    const input=document.createElement(field==='action'?'select':'input');input.dataset.field=field;
+    if(field==='action'){for(const [value,title] of [['block','Hạn chế'],['allow','Cho phép']]){const option=document.createElement('option');option.value=value;option.textContent=title;input.append(option);}}
+    else{input.required=true;input.maxLength=field==='sha256'?64:field==='name'?128:250;if(field==='sha256')input.pattern='[a-fA-F0-9]{64}';if(field==='reason')input.minLength=3;}
+    input.value=rule[field]??(field==='action'?'block':'');label.append(input);row.append(label);
+  }
+  const remove=document.createElement('button');remove.type='button';remove.className='remove-app-rule';remove.textContent='Xóa luật';row.append(remove);return row;
+};
 document.querySelector('#reset-child-pin')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;try{const response=await fetch(`/api/children/${form.dataset.childId}/pin`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:form.elements.pin.value})});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'PIN phải gồm 4–12 số.');form.reset();document.querySelector('#pin-result').textContent='Đã cấp lại PIN và đăng xuất các phiên của trẻ.';}catch(error){document.querySelector('#pin-result').textContent=error.message;}finally{button.disabled=false;}});
 
 document.querySelector('#delete-profile')?.addEventListener('submit',async event=>{
@@ -53,27 +64,41 @@ if(sharedReport){(async()=>{try{
 const policyForm = document.getElementById("policy-form");
 if (policyForm) {
   const rulesNode=document.querySelector('#app-rules');
-  rulesNode.addEventListener('click',event=>{if(event.target.closest('.remove-app-rule'))event.target.closest('.app-rule').remove();});
-  document.querySelector('#add-app-rule').addEventListener('click',()=>{
-    const row=document.createElement('div');row.className='app-rule';
-    for(const [field,text] of [['name','Tên ứng dụng'],['sha256','SHA-256'],['action','Hành động'],['reason','Lý do']]){
-      const label=document.createElement('label');label.textContent=text;
-      const input=document.createElement(field==='action'?'select':'input');input.dataset.field=field;
-      if(field==='action'){for(const [value,title] of [['block','Hạn chế'],['allow','Cho phép']]){const option=document.createElement('option');option.value=value;option.textContent=title;input.append(option);}}
-      else{input.required=true;input.maxLength=field==='sha256'?64:field==='name'?128:250;if(field==='sha256')input.pattern='[a-fA-F0-9]{64}';if(field==='reason')input.minLength=3;}
-      label.append(input);row.append(label);
-    }
-    const remove=document.createElement('button');remove.type='button';remove.className='remove-app-rule';remove.textContent='Xóa luật';row.append(remove);rulesNode.append(row);
-  });
+  let dirty=false,saving=false,latest=null;
+  const statusNode=document.getElementById('policy-status');
+  const reload=document.createElement('button');reload.type='button';reload.hidden=true;reload.textContent='Tải luật mới (bỏ bản đang sửa)';statusNode.after(reload);
+  window.ogkPolicyEditor={accept(policy,discard=false){
+    if(!latest||policy.version>=latest.version)latest=policy;
+    policy=latest;
+    if(saving||policy.version<Number(policyForm.dataset.version))return;
+    if(dirty&&!discard){if(policy.version!==Number(policyForm.dataset.version)){statusNode.textContent='Luật đã đổi sau khi mở trang. Bản đang sửa được giữ; tải luật mới trước khi lưu.';reload.hidden=false;}return;}
+    if(!discard&&policy.version===Number(policyForm.dataset.version))return;
+    for(const field of ['daily_limit_minutes','weekend_limit_minutes','warning_minutes','allowed_start','allowed_end'])policyForm.elements[field].value=policy[field];
+    for(const field of ['blocked_apps','blocked_domains','safe_domains'])policyForm.elements[field].value=policy[field].join('\n');
+    policyForm.elements.safe_search.checked=policy.safe_search;
+    policyForm.querySelectorAll('[data-category]').forEach(input=>input.value=policy.category_actions[input.dataset.category]);
+    policyForm.querySelectorAll('[data-day][data-slot]').forEach(input=>input.checked=policy.weekly_slots[Number(input.dataset.day)][Number(input.dataset.slot)]);
+    rulesNode.replaceChildren(...policy.application_rules.map(buildApplicationRule));
+    policyForm.dataset.version=policy.version;dirty=false;reload.hidden=true;statusNode.textContent=`Đang hiển thị luật phiên bản ${policy.version}. Agent nhận ở lần đồng bộ kế tiếp.`;
+  }};
+  reload.addEventListener('click',()=>{if(latest)window.ogkPolicyEditor.accept(latest,true);document.dispatchEvent(new Event('ogk:refresh-requests'));});
+  policyForm.addEventListener('input',()=>{dirty=true;});policyForm.addEventListener('change',()=>{dirty=true;});
+  rulesNode.addEventListener('click',event=>{if(event.target.closest('.remove-app-rule')){event.target.closest('.app-rule').remove();dirty=true;}});
+  document.querySelector('#add-app-rule').addEventListener('click',()=>{rulesNode.append(buildApplicationRule());dirty=true;});
   document.querySelector('#apply-daily-window').addEventListener('click',()=>{
+    dirty=true;
     const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
     const start=minutes(policyForm.elements.allowed_start.value),end=minutes(policyForm.elements.allowed_end.value);
     policyForm.querySelectorAll('[data-day][data-slot]').forEach(box=>{const value=Number(box.dataset.slot)*30;box.checked=start<=end?start<=value&&value<end:value>=start||value<end;});
   });
   policyForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if(saving)return;
+    saving=true;
+    if(event.submitter)event.submitter.disabled=true;
     const form = new FormData(policyForm);
     const payload = {
+      expected_version:Number(policyForm.dataset.version),
       application_rules:Array.from(rulesNode.querySelectorAll('.app-rule'),row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-field]'),input=>[input.dataset.field,input.value]))),
       safe_search:form.has('safe_search'),
       category_actions:Object.fromEntries(Array.from(policyForm.querySelectorAll('[data-category]'),input=>[input.dataset.category,input.value])),
@@ -95,73 +120,14 @@ if (policyForm) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail?.[0]?.msg || data.detail || "Không thể lưu");
+      saving=false;
+      window.ogkPolicyEditor.accept(data,true);
       statusNode.textContent = "Đã lưu và ghi nhật ký minh bạch.";
       toast("Đã cập nhật chính sách");
+      document.dispatchEvent(new Event('ogk:refresh-requests'));
     } catch (error) {
       statusNode.textContent = error.message;
       toast(error.message, true);
-    }
+    } finally { saving=false;if(event.submitter)event.submitter.disabled=false; }
   });
 }
-
-document.querySelectorAll("[data-decision]").forEach((button) => {
-  button.addEventListener("click", async () => {
-    const card = button.closest("[data-request-id]");
-    const responseText = card.querySelector(".response-input")?.value || "";
-    button.disabled = true;
-    try {
-      const response = await fetch(`/api/requests/${card.dataset.requestId}/decision`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({decision: button.dataset.decision, response: responseText})
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "Không thể xử lý");
-      toast(button.dataset.decision === "approved" ? "Đã duyệt yêu cầu" : "Đã từ chối yêu cầu");
-      setTimeout(() => location.reload(), 500);
-    } catch (error) {
-      button.disabled = false;
-      toast(error.message, true);
-    }
-  });
-});
-
-const requestKind = document.getElementById("request-kind");
-if (requestKind) {
-  requestKind.addEventListener("change", () => {
-    const wrongBlock = requestKind.value === "wrong_block";
-    document.getElementById("minutes-field").hidden = wrongBlock;
-    document.getElementById("subject-field").hidden = !wrongBlock;
-  });
-}
-
-const childForm = document.getElementById("child-request-form");
-if (childForm) {
-  childForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(childForm);
-    const kind = form.get("kind");
-    const payload = {
-      kind,
-      requested_minutes: kind === "extra_time" ? Number(form.get("requested_minutes")) : 0,
-      subject: kind === "wrong_block" ? form.get("subject") : "",
-      reason: form.get("reason"),
-    };
-    const statusNode = document.getElementById("request-status");
-    statusNode.textContent = "Đang gửi…";
-    try {
-      const response = await fetch(`/api/children/${childForm.dataset.childId}/requests`, {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail?.[0]?.msg || data.detail || "Không thể gửi");
-      statusNode.textContent = "Đã gửi. Phụ huynh sẽ nhìn thấy yêu cầu này.";
-      toast("Đã gửi yêu cầu");
-      childForm.reset();
-      setTimeout(() => location.reload(), 700);
-    } catch (error) {
-      statusNode.textContent = error.message;
-      toast(error.message, true);
-    }
-  });
-}
-

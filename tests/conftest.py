@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import sys
+import os
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -10,8 +12,19 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+if str(ROOT/'Agent') not in sys.path:
+    sys.path.insert(0,str(ROOT/'Agent'))
 
-from server.app.main import create_app  # noqa: E402
+# main creates a default app at import time. Keep its migration/seed away from a
+# running lab server's database as well as the per-test databases below.
+_import_database=tempfile.TemporaryDirectory(prefix='ogk-test-import-',ignore_cleanup_errors=True)
+os.environ['OGK_DATABASE_URL']='sqlite:///'+(Path(_import_database.name)/'default.db').as_posix()
+from server.app.main import create_app,app as _default_app  # noqa: E402
+
+
+def pytest_sessionfinish(session,exitstatus):
+    _default_app.state.SessionLocal.kw['bind'].dispose()
+    _import_database.cleanup()
 
 
 @pytest.fixture()

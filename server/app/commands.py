@@ -15,6 +15,8 @@ from .device_tokens import policy_key
 def install_commands(app,get_db,authenticate_device):
     @app.post('/api/devices/{device_id}/commands')
     def create(device_id:str,payload:CommandIn,db=Depends(get_db)):
+        from .request_workflow import begin_write
+        begin_write(db)
         device=db.get(Device,device_id)
         if not device:raise HTTPException(404,'Không tìm thấy thiết bị')
         existing=db.get(DeviceCommand,payload.idempotency_key)

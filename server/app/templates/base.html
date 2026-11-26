@@ -33,6 +33,7 @@
   {% if request.state.role=='parent' %}<section class="page-shell"><details class="panel"><summary>Trạng thái yêu cầu xóa cache</summary><p>Thiết bị offline cần kết nối lại. Chỉ báo hoàn tất sau ACK.</p><ul id="deletion-status" aria-live="polite"></ul></details></section>{% endif %}
   {% if child is defined and request.state.role=='parent' %}<section class="page-shell"><details class="panel"><summary>Xóa hồ sơ và dữ liệu</summary><p>Xóa {{ child.name }}, hoạt động, yêu cầu, policy và thông tin đăng nhập của trẻ trên server. Agent sẽ xóa cache khi nhận lệnh; trạng thái chờ sẽ còn hiển thị nếu thiết bị offline.</p><form id="delete-profile" data-child-id="{{ child.id }}"><label>Nhập mã hồ sơ {{ child.id }} để xác nhận<input name="confirmation" pattern="{{ child.id }}" required autocomplete="off"></label><button type="submit" class="button danger">Xóa hồ sơ và yêu cầu xóa cache</button><p id="delete-result" role="status"></p></form></details></section>{% endif %}
   <script src="{{ url_for('static', path='/app.js') }}"></script>
+  <script src="{{ url_for('static', path='/requests.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

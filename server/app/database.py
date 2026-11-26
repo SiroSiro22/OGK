@@ -44,6 +44,11 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
             if 'dns_options_json' not in columns:
                 connection.execute(text("ALTER TABLE policies ADD COLUMN dns_options_json TEXT NOT NULL DEFAULT '{}'"))
         device_columns={column['name'] for column in inspect(engine).get_columns('devices')}
+        request_columns={column['name'] for column in inspect(engine).get_columns('child_requests')}
+        for name,default in (('target_type',''),('resolution_json','{}'),('decision_fingerprint','')):
+            if name not in request_columns:
+                with engine.begin() as connection:
+                    connection.execute(text(f"ALTER TABLE child_requests ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'"))
         if 'fingerprint_hash' not in device_columns:
             with engine.begin() as connection:
                 connection.execute(text("ALTER TABLE devices ADD COLUMN fingerprint_hash TEXT NOT NULL DEFAULT ''"))

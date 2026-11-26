@@ -30,6 +30,7 @@ class ApplicationRule(BaseModel):
 
 
 class PolicyUpdate(BaseModel):
+    expected_version: int | None = Field(default=None,ge=1)
     safe_search: StrictBool | None = None
     category_actions: dict[str,Literal['allow','block']] | None = None
 
@@ -85,24 +86,56 @@ class PolicyUpdate(BaseModel):
         return self
 
 
+def normalize_request_subject(subject,target_type=None):
+    subject=subject.strip().lower()
+    target_type=target_type or ('application' if subject.endswith('.exe') else 'domain')
+    if target_type=='application':
+        if len(subject)>128 or not re.fullmatch(r'[^\\/:*?"<>|\r\n]+\.exe',subject):
+            raise ValueError('Nhập tên tệp ứng dụng .exe, không nhập đường dẫn')
+        return subject,target_type
+    try:subject=subject.rstrip('.').encode('idna').decode('ascii')
+    except UnicodeError:raise ValueError('Tên miền không hợp lệ')
+    if len(subject)>253 or '.' not in subject or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',label) for label in subject.split('.')):
+        raise ValueError('Chỉ nhập tên miền, ví dụ games.example; không nhập URL, đường dẫn hoặc wildcard')
+    import ipaddress
+    try:ipaddress.ip_address(subject)
+    except ValueError:return subject,target_type
+    raise ValueError('Nhập tên miền, không nhập địa chỉ IP')
+
+
 class RequestCreate(BaseModel):
     kind: Literal["extra_time", "wrong_block"]
     requested_minutes: int = Field(default=0, ge=0, le=180)
-    subject: str = Field(default="", max_length=128)
+    subject: str = Field(default="", max_length=253)
+    target_type: Literal['domain','application'] | None = None
+    client_request_id: str | None = Field(default=None,min_length=16,max_length=80,pattern=r'^[A-Za-z0-9_-]+$')
     reason: str = Field(min_length=3, max_length=500)
 
     @model_validator(mode="after")
     def validate_kind_fields(self) -> "RequestCreate":
+        self.reason=self.reason.strip()
+        if len(self.reason)<3:raise ValueError('Lý do cần ít nhất 3 ký tự, không chỉ khoảng trắng')
         if self.kind == "extra_time" and self.requested_minutes < 5:
             raise ValueError("Yêu cầu thêm giờ phải từ 5 phút")
-        if self.kind == "wrong_block" and not self.subject.strip():
-            raise ValueError("Cần nhập ứng dụng hoặc tên miền bị chặn nhầm")
+        if self.kind=='extra_time':
+            if self.subject.strip() or self.target_type:raise ValueError('Yêu cầu thêm giờ không nhận ứng dụng hoặc tên miền')
+            self.subject=''
+        else:
+            if self.requested_minutes:raise ValueError('Báo chặn nhầm không cộng số phút')
+            self.subject,self.target_type=normalize_request_subject(self.subject,self.target_type)
         return self
 
 
 class RequestDecision(BaseModel):
     decision: Literal["approved", "denied"]
     response: str = Field(default="", max_length=500)
+    application_sha256: str | None = Field(default=None,pattern=r'^[a-fA-F0-9]{64}$')
+
+    @model_validator(mode='after')
+    def canonical(self):
+        self.response=self.response.strip()
+        if self.application_sha256:self.application_sha256=self.application_sha256.lower()
+        return self
 
 
 class AgentEvent(BaseModel):

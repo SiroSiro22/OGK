@@ -25,7 +25,7 @@ Receipt pending giữ tới xác nhận; receipt completed dọn sau 90 ngày. K
 
 ## Kiểm thử
 
-103 tests toàn bộ đạt ngày 25/11/2026. Bao gồm xóa mọi nhóm dữ liệu, thu hồi truy cập, ACK idempotent, CSRF/xác nhận/child/wrong token bị từ chối; mất phản hồi ACK/restart giữ retry tối thiểu; cache không nhận event ghi muộn; không tự seed lại; tạo hồ sơ mới; revoke rồi xóa vẫn nhận cleanup; ghép lại cùng device giữ usage chưa gửi/quota; foreign key chặn event orphan. Đã kiểm tra cleanup token giữ quyền xóa qua access/refresh rotation nhưng không đọc được policy. Xóa hồ sơ cũng xóa refresh credential, command và diagnostic receipt liên quan.
+130 tests toàn bộ đạt ngày 26/11/2026. Bao gồm xóa mọi nhóm dữ liệu, thu hồi truy cập, ACK idempotent, CSRF/xác nhận/child/wrong token bị từ chối; mất phản hồi ACK/restart giữ retry tối thiểu; cache không nhận event ghi muộn; không tự seed lại; tạo hồ sơ mới; revoke rồi xóa vẫn nhận cleanup; ghép lại cùng device giữ usage chưa gửi/quota; foreign key chặn event orphan. Đã kiểm tra cleanup token giữ quyền xóa qua access/refresh rotation nhưng không đọc được policy. Xóa hồ sơ cũng xóa refresh credential, command và diagnostic receipt liên quan.
 
 Cache/state/credential hiện được mã hóa AES-GCM, khóa DPAPI current-user. Receipt sau xóa chỉ giữ cleanup credential để retry ACK, bỏ sau khi xác nhận; không giữ access/refresh/policy key mới. Bảo toàn DB và sidecar khóa trước nâng cấp; xem README và PRIVACY.
 

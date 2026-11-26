@@ -17,15 +17,15 @@
 
 <section class="stats-grid" aria-label="Tóm tắt hôm nay">
   <article class="stat-card accent-green">
-    <span>Thời gian đã dùng</span><strong>{{ used_minutes }} phút</strong>
-    <small>Giới hạn cơ bản {{ policy.daily_limit_minutes }} phút</small>
+    <span>Thời gian đã dùng</span><strong data-live-used>{{ used_minutes }} phút</strong>
+    <small>Giới hạn cơ bản hôm nay: <span id="live-basic-quota">{{ policy.effective_limit_minutes-policy.extra_minutes_today }}</span> phút</small>
   </article>
   <article class="stat-card accent-gold">
-    <span>Thời gian còn lại</span><strong>{{ remaining_minutes }} phút</strong>
-    <small>{% if policy.extra_minutes_today %}+{{ policy.extra_minutes_today }} phút được duyệt hôm nay{% else %}Chưa có thời gian cộng thêm{% endif %}</small>
+    <span>Thời gian còn lại</span><strong data-live-remaining>{{ remaining_minutes }} phút</strong>
+    <small id="live-extra-minutes">{% if policy.extra_minutes_today %}+{{ policy.extra_minutes_today }} phút được duyệt hôm nay{% else %}Chưa có thời gian cộng thêm{% endif %}</small>
   </article>
   <article class="stat-card accent-purple">
-    <span>Yêu cầu đang chờ</span><strong>{{ requests | selectattr('status', 'equalto', 'pending') | list | length }}</strong>
+    <span>Yêu cầu đang chờ</span><strong id="pending-request-count">{{ requests | selectattr('status', 'equalto', 'pending') | list | length }}</strong>
     <small>Mọi quyết định đều được ghi audit</small>
   </article>
 </section>
@@ -66,7 +66,7 @@
 <section class="content-grid equal">
   <article class="panel" id="policy-panel">
     <div class="panel-heading"><div><span class="eyebrow">Chính sách</span><h2>Ứng dụng và khung giờ</h2></div></div>
-    <form id="policy-form" data-child-id="{{ child.id }}">
+    <form id="policy-form" data-child-id="{{ child.id }}" data-version="{{ policy.version }}">
       <div class="form-row">
         <label>Ngày thường (phút)<input name="daily_limit_minutes" type="number" min="1" max="1440" value="{{ policy.daily_limit_minutes }}" required></label>
         <label>Cuối tuần (phút)<input name="weekend_limit_minutes" type="number" min="1" max="1440" value="{{ policy.weekend_limit_minutes }}" required></label>
@@ -86,6 +86,7 @@
       </label>
       <label>Tên miền luôn được phép
         <textarea name="safe_domains" rows="3">{{ policy.safe_domains | join('\n') }}</textarea>
+        <small>Muốn chặn lại miền đã duyệt, bỏ miền khỏi danh sách cho phép rồi thêm vào danh sách chặn. Ngoại lệ cho phép áp cả miền con.</small>
       </label>
       <button class="button primary" type="submit">Lưu chính sách</button>
       <p>Miễn chặn cố định do operator lab đặt: {{ policy.permanent_safe_domains | join(', ') }}. Dashboard không gỡ các miền này.</p>
@@ -97,25 +98,7 @@
 
   <article class="panel">
     <div class="panel-heading"><div><span class="eyebrow">Đối thoại</span><h2>Yêu cầu từ trẻ</h2></div></div>
-    <div class="request-list">
-      {% for item in requests %}
-      <section class="request-card" data-request-id="{{ item.id }}">
-        <div class="request-title">
-          <strong>{{ 'Xin thêm ' ~ item.requested_minutes ~ ' phút' if item.kind == 'extra_time' else 'Báo chặn nhầm: ' ~ item.subject }}</strong>
-          <span class="pill {{ item.status }}">{{ {'pending':'Đang chờ','approved':'Đã duyệt','denied':'Từ chối'}[item.status] }}</span>
-        </div>
-        <p>{{ item.reason }}</p>
-        {% if item.parent_response %}<small>Phản hồi: {{ item.parent_response }}</small>{% endif %}
-        {% if item.status == 'pending' %}
-        <div class="decision-row">
-          <input class="response-input" placeholder="Phản hồi ngắn (không bắt buộc)">
-          <button class="button small approve" data-decision="approved">Duyệt</button>
-          <button class="button small deny" data-decision="denied">Từ chối</button>
-        </div>
-        {% endif %}
-      </section>
-      {% else %}<p class="empty">Chưa có yêu cầu.</p>{% endfor %}
-    </div>
+    {% include 'request-list.html' %}
   </article>
 </section>
 
@@ -129,7 +112,7 @@
   </article>
   <article class="panel">
     <div class="panel-heading"><div><span class="eyebrow">Minh bạch hai chiều</span><h2>Nhật ký thay đổi</h2></div></div>
-    <ol class="audit-list">
+    <ol class="audit-list" id="live-policy-audit">
       {% for audit in audits %}<li><strong>{{ audit.action }}</strong><span>{{ audit.actor }} · {{ audit.source_ip }} · {{ audit.created_at.strftime('%d/%m %H:%M') }} UTC</span><details><summary>Chi tiết thay đổi</summary><p>Trước: {{ audit.old_value_json }}</p><p>Sau: {{ audit.new_value_json }}</p></details></li>{% endfor %}
     </ol>
   </article>

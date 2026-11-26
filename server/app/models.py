@@ -169,11 +169,22 @@ class ChildRequest(Base):
     kind: Mapped[str] = mapped_column(String(32))
     requested_minutes: Mapped[int] = mapped_column(Integer, default=0)
     subject: Mapped[str] = mapped_column(EncryptedText('child_requests.subject'), default="")
+    target_type: Mapped[str] = mapped_column(String(16),default='')
+    resolution_json: Mapped[str] = mapped_column(EncryptedText('child_requests.resolution_json'),default='{}')
+    decision_fingerprint: Mapped[str] = mapped_column(String(64),default='')
     reason: Mapped[str] = mapped_column(EncryptedText('child_requests.reason'))
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     parent_response: Mapped[str] = mapped_column(EncryptedText('child_requests.parent_response'), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RequestSubmission(Base):
+    __tablename__='request_submissions'
+    child_id: Mapped[int]=mapped_column(ForeignKey('children.id',ondelete='CASCADE'),primary_key=True)
+    key: Mapped[str]=mapped_column(String(80),primary_key=True)
+    request_id: Mapped[int]=mapped_column(ForeignKey('child_requests.id',ondelete='CASCADE'),index=True)
+    payload_hash: Mapped[str]=mapped_column(String(64))
 
 
 class AuditLog(Base):

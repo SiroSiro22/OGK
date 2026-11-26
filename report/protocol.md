@@ -52,6 +52,8 @@ IPC Service/tray không dùng device token: token loopback riêng, sequence tăn
 
 ## Lệnh và báo cáo
 
+Yêu cầu của trẻ: POST /api/children/{id}/requests nhận kind/subject/target_type/reason/requested_minutes và client_request_id tùy chọn. GET cùng path trả items/pending_count/total_count/policy/audits theo scope hồ sơ; limit tối đa 50, offset và request_status dùng cho phân trang/lọc. Parent POST /api/requests/{id}/decision với approved/denied, response và application_sha256 tùy chọn. Duyệt thay luật/grant và trạng thái trong một transaction, có receipt/fingerprint chống trùng. PUT policy nhận expected_version để từ chối form cũ bằng 409. Chi tiết request-workflow.md.
+
 Parent POST /api/devices/{id}/commands với idempotency_key/kind/reason, kind lock/unlock/add_time. Cùng key khác nội dung trả 409. Add_time tăng 15 phút ngay ở server, một lần; Agent nhận lệnh để refresh policy. Command ký bằng policy key (legacy: token), hết hạn hai phút, ACK có applied/preview/failed. Unlock chỉ gỡ cờ manual lock, không bỏ qua quota/lịch hoặc đăng nhập Windows.
 
 GET /api/children/{id}/report trả bảy ngày UTC+7/top ứng dụng/tên miền, parent và child đúng hồ sơ đọc cùng nguồn. GET /api/children/{id}/export là bản tổng hợp JSON cho parent. Không có multi-family ownership.

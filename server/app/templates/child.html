@@ -4,16 +4,16 @@
 <section class="hero child-hero">
   <div>
     <span class="eyebrow">Máy của trẻ · Agent công khai</span>
-    <h1>Chào {{ child.name }}, hôm nay con còn <em>{{ remaining_minutes }} phút</em></h1>
-    <p>Đã dùng {{ used_minutes }}/{{ policy.effective_limit_minutes }} phút. Con luôn có thể xem luật và gửi yêu cầu.</p>
+    <h1>Chào {{ child.name }}, hôm nay con còn <em data-live-remaining>{{ remaining_minutes }} phút</em></h1>
+    <p>Đã dùng <span data-live-used>{{ used_minutes }} phút</span> / <span id="child-effective-limit">{{ policy.effective_limit_minutes }}</span> phút. Con luôn có thể xem luật và gửi yêu cầu.</p>
   </div>
   <a class="button secondary" href="/">Về màn hình phụ huynh</a>
 </section>
 
 <section class="child-grid">
   <article class="panel time-ring-card">
-    <div class="time-ring"><strong>{{ remaining_minutes }}</strong><span>phút còn lại</span></div>
-    <div><h2>Lịch hiện tại</h2><p>{{ 'Đang trong khung giờ cho phép' if allowed_now else 'Ngoài lịch tuần cho phép' }}</p><p class="muted">Giờ Việt Nam · Cảnh báo 10/5/1 phút và ngưỡng tùy chọn {{ policy.warning_minutes }} phút.</p></div>
+    <div class="time-ring"><strong data-live-remaining-number>{{ remaining_minutes }}</strong><span>phút còn lại</span></div>
+    <div><h2>Lịch hiện tại</h2><p id="child-allowed-now">{{ 'Đang trong khung giờ cho phép' if allowed_now else 'Ngoài lịch tuần cho phép' }}</p><p class="muted">Giờ Việt Nam · Cảnh báo 10/5/1 phút và ngưỡng tùy chọn <span id="child-warning-minutes">{{ policy.warning_minutes }}</span> phút.</p></div>
   </article>
   <article class="panel transparency-card">
     <h2>Agent đang thu thập gì?</h2>
@@ -30,7 +30,7 @@
         <select name="kind" id="request-kind"><option value="extra_time">Xin thêm giờ</option><option value="wrong_block">Con nghĩ bị chặn nhầm</option></select>
       </label>
       <div id="minutes-field"><label>Số phút<input type="number" name="requested_minutes" value="15" min="5" max="180"></label></div>
-      <div id="subject-field" hidden><label>Ứng dụng hoặc tên miền<input name="subject" maxlength="128" placeholder="Ví dụ: scratch.exe"></label></div>
+      <div id="subject-field" hidden><label>Đối tượng bị chặn<select name="target_type" id="request-target-type"><option value="domain">Tên miền</option><option value="application">Ứng dụng .exe</option></select></label><label><span id="request-subject-label">Tên miền</span><input name="subject" maxlength="253" placeholder="Ví dụ: games.example"></label><small id="request-subject-help">Chỉ nhập hostname, không nhập https://, đường dẫn hoặc nội dung trang.</small></div>
       <label>Lý do<textarea name="reason" rows="4" required minlength="3" maxlength="500" placeholder="Nói cho phụ huynh biết vì sao con cần yêu cầu này"></textarea></label>
       <button class="button primary" type="submit">Gửi yêu cầu</button>
       <p class="form-status" id="request-status"></p>
@@ -39,15 +39,7 @@
 
   <article class="panel">
     <div class="panel-heading"><div><span class="eyebrow">Phản hồi</span><h2>Yêu cầu gần đây</h2></div></div>
-    <div class="request-list">
-      {% for item in requests %}
-      <section class="request-card">
-        <div class="request-title"><strong>{{ 'Xin thêm ' ~ item.requested_minutes ~ ' phút' if item.kind == 'extra_time' else item.subject }}</strong><span class="pill {{ item.status }}">{{ {'pending':'Đang chờ','approved':'Đã duyệt','denied':'Từ chối'}[item.status] }}</span></div>
-        <p>{{ item.reason }}</p>
-        {% if item.parent_response %}<small>Phụ huynh trả lời: {{ item.parent_response }}</small>{% endif %}
-      </section>
-      {% else %}<p class="empty">Con chưa gửi yêu cầu nào.</p>{% endfor %}
-    </div>
+    {% include 'request-list.html' %}
   </article>
 </section>
 
@@ -65,6 +57,6 @@
   </div>
 </section>
 <section class="panel"><h2>Hoạt động được ghi nhận</h2><p>Chỉ gồm tên ứng dụng, thời điểm và thời lượng; con xem cùng nguồn dữ liệu với phụ huynh.</p>{% for event in events %}<p>{{ event.occurred_at.strftime('%d/%m %H:%M') }} UTC · {{ event.subject }} · {{ event.duration_sec }} giây</p>{% else %}<p>Chưa có hoạt động.</p>{% endfor %}</section>
-<section class="panel"><h2>Lịch sử thay đổi luật</h2>{% for audit in audits %}<details><summary>{{ audit.created_at.strftime('%d/%m %H:%M') }} UTC · {{ audit.actor }} · {{ audit.action }}</summary><p>Nguồn: {{ audit.source_ip }}</p><p>Trước: {{ audit.old_value_json }}</p><p>Sau: {{ audit.new_value_json }}</p></details>{% else %}<p>Chưa có thay đổi luật.</p>{% endfor %}</section>
+<section class="panel" id="live-policy-audit"><h2>Lịch sử thay đổi luật</h2>{% for audit in audits %}<details><summary>{{ audit.created_at.strftime('%d/%m %H:%M') }} UTC · {{ audit.actor }} · {{ audit.action }}</summary><p>Nguồn: {{ audit.source_ip }}</p><p>Trước: {{ audit.old_value_json }}</p><p>Sau: {{ audit.new_value_json }}</p></details>{% else %}<p>Chưa có thay đổi luật.</p>{% endfor %}</section>
 {% endblock %}
 
