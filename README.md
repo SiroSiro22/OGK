@@ -2,7 +2,9 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-Bản tích hợp lab đã có 181 test đạt ngày 26/11/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: quota/grace/lịch thực, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
+Bản tích hợp lab đã có 181 test đạt ngày 26/11/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: khóa tự động theo quota/grace/lịch, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
+
+Đã bổ sung lượt quota ba phút ở preview trên máy thật: grace bắt đầu ở 181 giây sử dụng, kéo dài 60,329 giây; đóng/mở Agent giữa grace không đặt lại quota hoặc mốc ân hạn. Đã quan sát cảnh báo một phút, thử ngưỡng 10/5 qua thay đổi policy và quyết định ngoài lịch. Cờ khóa vẫn tắt trong lượt này, nên chưa nghiệm thu khóa tự động do quota/lịch.
 
 ## Cài hoặc cập nhật
 

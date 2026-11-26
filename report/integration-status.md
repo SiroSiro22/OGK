@@ -13,6 +13,8 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
+- Lượt preview Windows bổ sung: quota ba phút vào grace ở 181 giây; grace đo 60,329 giây; restart giữ nguyên grace/counter và không phát lại cảnh báo một phút. Ngưỡng 10/5 được kiểm qua các thay đổi quota riêng, lịch cấm có quyết định preview. Không tăng tốc clock, không tự khóa thêm; chưa thay phép đo một giờ hoặc nghiệm thu khóa do policy. Chi tiết và đường dẫn JSON trong host-acceptance-2026-11-26.md.
+
 - Kiểm tra trực tiếp trên Windows hiện tại: Agent 48 giây/server 45 giây sau khoảng 50 giây, policy version mới tới sau 6,56 giây, báo cáo parent/child khớp; native adapter đóng đúng ứng dụng mẫu sau 5,015 giây và khóa màn hình một lần có xác nhận. DNS cổng 53 UDP/TCP và CNAME SafeSearch được thử thật; đã sửa forwarding với upstream không đáp TCP. Xem host-acceptance-2026-11-26.md để phân biệt smoke test với các tiêu chí còn chưa đo. Service chưa cài vì chưa có tài khoản lab tiêu chuẩn dành riêng.
 
 - 181 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.

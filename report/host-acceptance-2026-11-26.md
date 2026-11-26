@@ -35,4 +35,21 @@ GUI/server preview và proxy thử đã dừng. Listener UDP 0.0.0.0:53 của sv
 
 Chưa có tài khoản Windows lab tiêu chuẩn dành riêng trên máy hiện tại, nên chưa chạy cài/khởi động Service SYSTEM và kiểm tra ACL/recovery trong phiên trẻ. Không dùng tài khoản Administrators thay cho tiêu chí này.
 
-Các ca quota ba phút + grace 60 giây, khóa theo lịch ≤5 giây, cảnh báo 10/5/1, đo một giờ, idle/Win+L/sleep/restart, lùi đồng hồ ba giờ, browser SafeSearch, 50/20 miền đã duyệt qua hạ tầng thực và LAN TLS/WSS hai máy vẫn cần bằng chứng tương ứng. Không đánh dấu toàn bộ F1–F5 hoàn tất từ các smoke test ở trên.
+Khóa tự động theo quota/grace/lịch, cảnh báo trọn lượt sử dụng liên tục, đo một giờ, idle 300 giây/Win+L/sleep, lùi đồng hồ ba giờ, browser SafeSearch, 50/20 miền đã duyệt qua hạ tầng thực và LAN TLS/WSS hai máy vẫn cần bằng chứng tương ứng. Số đo preview quota/grace/restart bổ sung nằm ở phần dưới. Không đánh dấu toàn bộ F1–F5 hoàn tất từ các smoke test ở trên.
+
+## Bổ sung kiểm tra quota và restart ở preview
+
+Lượt tiếp theo dùng Agent foreground thật, bộ đếm Windows thật, DB/cache riêng và lịch cho phép toàn tuần. Quota ngày thường/cuối tuần đều ba phút, không tăng tốc thời gian, không sửa counter hoặc đồng hồ hệ thống. Mọi cờ khóa Windows/đóng ứng dụng/DNS đều tắt. Trong lúc ân hạn, GUI được đóng và mở lại với cùng cache; server vẫn chạy trên cổng loopback riêng.
+
+| Ca | Số đo | Kết luận có giới hạn |
+|---|---|---|
+| Hết quota ba phút | Vào ân hạn tại 181,000 giây sử dụng đã ghi nhận | Có quyết định hết quota trên Agent thật; độ phân giải vòng đếm khoảng một giây |
+| Ân hạn 60 giây | 60,329 giây từ thông báo bắt đầu ân hạn đến quyết định hết ân hạn | Đạt logic/timing preview trong lượt thử; không gọi khóa thêm |
+| Restart giữa ân hạn | Counter trước đóng 196,172 giây; sau mở lại 197,188 giây; giữ nguyên mốc grace | Không cấp lại quota hoặc đặt lại ân hạn |
+| Cảnh báo một phút | Một thông báo trong toàn bộ hai phiên Agent | Không phát lại cảnh báo đã lưu sau restart |
+| Cảnh báo 10/5 phút | Đều phát khi API phụ huynh điều chỉnh quota để remaining xuống dưới từng ngưỡng | Thử bằng thay đổi policy rõ ràng, không phải một lượt sử dụng liên tục 15 phút |
+| Lịch tuần cấm | Sau policy mới, Agent đưa ra quyết định “Ngoài lịch tuần” | Đã kiểm logic preview; chưa đo khóa tự động ≤5 giây |
+
+Các tiến trình thử đã dừng sau lượt chạy. Bằng chứng tại `.local/acceptance/quota-20261126-161138/quota-summary.json`, samples.jsonl và notices.jsonl; không chia sẻ DB/cache/khóa đi kèm. Không có lượt khóa màn hình mới, không sửa adapter/firewall/Service hoặc tài khoản Windows.
+
+Mẫu idle đọc sau lượt chạy là 17,406 giây, desktop đang truy cập được và active_session=True; điều kiện idle ≥300 giây chưa có trong phép đo này. Không dùng mẫu đó làm bằng chứng nghiệm thu idle. Các ca còn thiếu ở phần trước vẫn giữ nguyên, ngoại trừ đã có số đo preview quota/grace/restart/cảnh báo nêu trên; chưa thay nghiệm thu khóa tự động hay sai số một giờ.

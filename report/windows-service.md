@@ -19,6 +19,30 @@ Token IPC cho phép tài khoản trẻ gửi metadata của phiên. Nó không c
 
 ## Chuẩn bị
 
+### Khi chưa có tài khoản Windows lab tiêu chuẩn
+
+Đây là tài khoản đăng nhập Windows, khác tài khoản phụ huynh/trẻ trên web. Người vận hành tự tạo và nhập mật khẩu ngay tại máy; không gửi mật khẩu qua chat. Dùng tên mới `OGKLab`, chỉ thêm vào nhóm Users. Mở PowerShell **Run as administrator** và chạy khối sau nếu muốn chuẩn bị lượt nghiệm thu Service:
+
+~~~powershell
+& {
+    $ErrorActionPreference='Stop'
+    if (Get-LocalUser -Name 'OGKLab' -ErrorAction SilentlyContinue) { throw 'OGKLab already exists. Review it before using; no existing account was changed.' }
+    $labPassword=Read-Host 'Password for the new Windows lab account (12+ characters)' -AsSecureString
+    try {
+        if ($labPassword.Length -lt 12) { throw 'Use at least 12 characters.' }
+        $labUser=New-LocalUser -Name 'OGKLab' -Password $labPassword -Description 'OGK dedicated local lab account' -ErrorAction Stop
+        Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $labUser -ErrorAction Stop
+        Write-Output ($env:COMPUTERNAME+'\OGKLab')
+    } finally {
+        $labPassword.Dispose()
+    }
+}
+~~~
+
+Lệnh tạo tài khoản Windows tồn tại trên máy tới khi operator xóa; không cấp Administrators, không bật Remote Desktop và không sửa tài khoản đang có. Nếu bước thêm nhóm lỗi sau khi đã tạo user, kiểm tra tài khoản vừa tạo trước khi chạy tiếp. Sau đó dùng **Switch user** để đăng nhập OGKLab một lần và tạo profile Windows, rồi trở lại tài khoản quản trị. Giữ công việc đang mở bằng Switch user thay vì Sign out. Chỉ cung cấp chuỗi `MÁY\OGKLab` khi cần cấu hình installer; giữ mật khẩu riêng.
+
+### Các bước trước khi cài
+
 1. Snapshot VM, lưu công việc; chuẩn bị một tài khoản Windows lab tiêu chuẩn, đăng nhập được và có tray.
 2. Chạy setup, server và đổi mật khẩu parent/admin. Nếu khác máy, dùng HTTPS/pinning như README; xác minh chứng thư và IP.
 3. Dashboard tạo/chọn thiết bị riêng và tạo mã ghép mới. Mã chỉ có hạn 10 phút, dùng một lần. Service dùng mã này tạo credential/cache mới dưới SYSTEM; không chép cache DPAPI của tài khoản người dùng sang SYSTEM.

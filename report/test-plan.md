@@ -29,8 +29,8 @@ Dùng máy/VM được phép, không dùng dữ liệu trẻ thật. Ghi phiên 
 | Ca | Cách kiểm tra | Điều kiện đạt | Hiện tại |
 |---|---|---|---|
 | F1-01 | Chạy Agent preview một giờ; đối chiếu đồng hồ độc lập, xen kẽ active/idle | Sai số ≤±30 giây/giờ; idle ≥300 giây và Win+L không tính | Chưa đo |
-| F1-02 | Kiểm tra sleep/resume và restart | Không cộng gián đoạn; quota/grace không reset | Chưa đo |
-| F1-03 | Đặt quota để đi qua 10/5/1 phút và hết giờ | Cảnh báo rõ; hết quota grace 60 giây rồi khóa một lần | Chưa đo |
+| F1-02 | Kiểm tra sleep/resume và restart | Không cộng gián đoạn; quota/grace không reset | Restart giữa grace đã đo ở preview; sleep/resume chưa đo |
+| F1-03 | Đặt quota để đi qua 10/5/1 phút và hết giờ | Cảnh báo rõ; hết quota grace 60 giây rồi khóa một lần | Preview quota 181 giây/grace 60,329 giây; có cảnh báo 1 và thử ngưỡng 10/5 qua policy; chưa khóa tự động |
 | F1-04 | Bật opt-in, chuyển sang ô lịch cấm | Thông báo và khóa trong ≤5 giây | Chưa đo |
 | F1-05 | Sửa policy khi Agent chạy | Nhận luật mới ≤60 giây, hiện người đặt/lý do | Chưa đo |
 | F1-06 | Offline, restart và giả lập rollback trong VM | Không cấp thêm quota; fail-open đúng hạn/boot; audit rollback không trùng | Chưa đo |
