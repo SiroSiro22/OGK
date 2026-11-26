@@ -32,8 +32,11 @@ def install_family(app,get_db,get_child,used_today,policy_payload):
     def set_avatar(child_id:int,payload:AvatarInput,db=Depends(get_db)):
         child=get_child(db,child_id)
         if payload.avatar not in AVATARS:raise HTTPException(422,'Hãy chọn một avatar trong danh sách.')
+        previous=child.avatar
+        if previous==payload.avatar:return {'id':child.id,'avatar':child.avatar}
         child.avatar=payload.avatar
-        db.add(AuditLog(actor='parent@ogk.local',action='avatar_updated',entity='child',entity_id=str(child_id)))
+        from .audit import change
+        change(db,actor='parent@ogk.local',action='avatar_updated',entity='child',entity_id=child_id,old={'avatar':previous},new={'avatar':child.avatar})
         db.commit();return {'id':child.id,'avatar':child.avatar}
 
     @app.get('/api/family')
@@ -47,7 +50,7 @@ def install_family(app,get_db,get_child,used_today,policy_payload):
                 state=presence(device,now)
                 latest=db.scalar(select(UsageEvent).where(UsageEvent.device_id==device.id,UsageEvent.event_type.in_(['app_start','app_usage']),UsageEvent.occurred_at>=now-timedelta(seconds=120),UsageEvent.occurred_at<=now).order_by(UsageEvent.occurred_at.desc(),UsageEvent.id.desc()))
                 app_name=latest.subject if state['online'] and state['activity']=='active' and latest else None
-                snapshots.append({'id':device.id,'name':device.name,**state,'current_app':app_name,'last_seen_at':device.last_seen_at.isoformat()+'Z' if device.last_seen_at else None,'paired':db.get(DeviceCredential,device.id) is not None or device.last_seen_at is not None})
+                snapshots.append({'id':device.id,'name':device.name,**state,'current_app':app_name,'last_seen_at':device.last_seen_at.isoformat()+'Z' if device.last_seen_at else None,'paired':bool(device.token_hash)})
             freshest=sorted(snapshots,key=lambda row:(row['online'],row['last_seen_at'] or ''),reverse=True)
             policy=db.scalar(select(Policy).where(Policy.child_id==child.id))
             used=used_today(db,child.id);snapshot=policy_payload(policy)

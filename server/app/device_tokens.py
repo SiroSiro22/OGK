@@ -17,6 +17,7 @@ def policy_key(db,device_id):
 
 
 def issue(db,device,old_refresh=None):
+    previous_revision=device.credential_revision or 0
     access=secrets.token_urlsafe(32);refresh=secrets.token_urlsafe(48);now=utc_now()
     refresh_hash=hashlib.sha256(refresh.encode()).hexdigest()
     cleanup=None
@@ -29,7 +30,10 @@ def issue(db,device,old_refresh=None):
         if existing:db.delete(existing);db.flush()
         db.add(DeviceCredential(device_id=device.id,access_expires=now+timedelta(minutes=15),refresh_hash=refresh_hash,refresh_expires=now+timedelta(days=30)))
     device.token_hash=hashlib.sha256(access.encode()).hexdigest()
+    device.credential_revision=previous_revision+1
     if cleanup:device.deletion_token_hash=hashlib.sha256(cleanup.encode()).hexdigest()
     result={'device_id':device.id,'device_token':access,'refresh_token':refresh,'policy_key':policy_key(db,device.id),'expires_in':900}
     if cleanup:result['cleanup_token']=cleanup
+    from .audit import change
+    change(db,actor='agent:'+device.id,action='device_token_rotated' if old_refresh else 'device_credentials_issued',entity='device',entity_id=device.id,old={'credential_revision':previous_revision},new={'credential_revision':device.credential_revision,'access_enabled':True,'access_expires_at':(now+timedelta(minutes=15)).isoformat()+'Z','refresh_expires_at':(now+timedelta(days=30)).isoformat()+'Z'})
     return result

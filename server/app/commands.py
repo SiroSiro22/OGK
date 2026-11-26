@@ -28,13 +28,16 @@ def install_commands(app,get_db,authenticate_device):
         try:db.flush()
         except IntegrityError:db.rollback();raise HTTPException(409,'Command already created')
         if payload.kind=='add_time':
-            from .main import today_key,record_server_event
+            from .main import today_key,record_server_event,policy_payload,write_audit
             policy=db.scalar(select(Policy).where(Policy.child_id==device.child_id))
+            previous=policy_payload(policy)
             if policy.extra_minutes_date!=today_key():policy.extra_minutes_today=0;policy.extra_minutes_date=today_key()
             policy.extra_minutes_today+=15;policy.version+=1;policy.updated_at=utc_now()
             policy.updated_by=db.info.get('identity') or 'parent@ogk.local'
+            write_audit(db,actor='parent@ogk.local',action='command_policy_updated',entity='policy',entity_id=policy.id,old_value=previous,new_value=policy_payload(policy))
             record_server_event(db,device.child_id,'override_granted','server-command-'+hashlib.sha256(command.id.encode()).hexdigest()[:40])
-        db.add(AuditLog(actor='parent@ogk.local',action='command_'+payload.kind,entity='device',entity_id=device_id,new_value_json=json.dumps({'reason':payload.reason})))
+        from .audit import change
+        change(db,actor='parent@ogk.local',action='command_'+payload.kind,entity='device',entity_id=device_id,old={},new={'command_id':command.id,'kind':command.kind,'reason':command.reason,'status':command.status or 'pending'})
         db.commit()
         return {'id':command.id,'status':command.status}
 
@@ -46,11 +49,15 @@ def install_commands(app,get_db,authenticate_device):
 
     @app.post('/api/agent/commands/{command_id}/ack')
     def acknowledge(command_id:str,payload:CommandAck,request:Request,db=Depends(get_db)):
+        from .request_workflow import begin_write
+        begin_write(db)
         device=authenticate_device(db,request.headers.get('X-Device-ID',''),request.headers.get('X-Device-Token',''))
         command=db.get(DeviceCommand,command_id)
         if not command or command.device_id!=device.id:raise HTTPException(404,'Command not found')
         if command.status!='pending' and command.status!=payload.status:raise HTTPException(409,'Command ACK conflict')
-        if command.status=='pending':db.add(AuditLog(actor='agent:'+device.id,action='command_ack',entity='device',entity_id=device.id,new_value_json=json.dumps({'status':payload.status})))
+        if command.status=='pending':
+            from .audit import change
+            change(db,actor='agent:'+device.id,action='command_ack',entity='device',entity_id=device.id,old={'command_id':command.id,'status':command.status},new={'command_id':command.id,'status':payload.status})
         command.status=payload.status;command.acknowledged_at=utc_now();db.commit()
         return {'ok':True}
 

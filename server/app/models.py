@@ -44,6 +44,7 @@ class LoginAccount(Base):
     __tablename__ = "login_accounts"
     identity: Mapped[str] = mapped_column(String(254), primary_key=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    credential_revision: Mapped[int] = mapped_column(Integer,default=1)
 
 
 class ParentProfile(Base):
@@ -53,6 +54,8 @@ class ParentProfile(Base):
     phone: Mapped[str]=mapped_column(EncryptedText('parent_profiles.phone'),default='')
     relationship: Mapped[str]=mapped_column(String(16),default='guardian')
     recovery_hash: Mapped[str]=mapped_column(String(64),default='')
+    recovery_revision: Mapped[int]=mapped_column(Integer,default=0)
+    profile_revision: Mapped[int]=mapped_column(Integer,default=1)
     created_at: Mapped[datetime]=mapped_column(DateTime,default=utc_now)
     consented_at: Mapped[datetime|None]=mapped_column(DateTime,nullable=True)
 
@@ -105,6 +108,7 @@ class Device(Base):
     name: Mapped[str] = mapped_column(EncryptedText('devices.name'))
     token_hash: Mapped[str] = mapped_column(String(64))
     deletion_token_hash: Mapped[str] = mapped_column(String(64),default='')
+    credential_revision: Mapped[int] = mapped_column(Integer,default=0)
     online: Mapped[bool] = mapped_column(Boolean, default=False)
     activity: Mapped[str] = mapped_column(String(16),default='unknown')
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

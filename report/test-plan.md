@@ -8,7 +8,7 @@ Từ thư mục gốc chạy:
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-Ngày 26/11/2026: 130 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
+Ngày 26/11/2026: 167 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
 
 Phạm vi: auth/role/CSRF/throttle; policy/weekly slots/UTC+7; active-time, idle/lock/gián đoạn và counter/grace/rollback qua restart; HMAC/version/offline; app hash và DNS; event bảy trường/idempotency; retention/xóa/ACK; AES-GCM/DPAPI/tamper; TLS/pinning trước credential; access/refresh/replay; WSS/command ACK; nhiều hồ sơ/thiết bị; admin, khôi phục và export.
 
@@ -17,6 +17,10 @@ Browser QA đã chạy trên DB demo tạm: desktop dashboard, lưu lịch 336 �
 Các test workflow mới bao gồm chuẩn hóa/miền dài, ngoại lệ DNS theo phạm vi, SHA-256 application, grant/deny/idempotency/concurrency, retry gửi, stale version, danh sách allow đầy rollback, IDOR/lọc/phân trang, migration dữ liệu cũ và cascade receipt. Browser QA cho cùng luồng đã chạy trên DB tạm; xem request-workflow.md.
 
 ## Lab Windows bắt buộc trước khi nghiệm thu
+
+Chuẩn bị thư mục bằng chứng bằng `powershell -ExecutionPolicy Bypass -File .\scripts\prepare-acceptance.ps1`. Script chỉ đọc môi trường và tạo `preflight.json`/`acceptance.json`; giữ nguyên 21 ca NOT_RUN và tổng thể NOT_ACCEPTED. Mỗi lần tạo thư mục mới, không ghi đè bằng chứng cũ. Mẫu đo cần điền số liệu và evidence sau khi thực hiện, không dùng kết quả prepare làm bằng chứng đã chạy.
+
+Preflight ngày 26/11/2026 trên máy hiện tại: Service OGK chưa cài, thư mục code/cache SYSTEM và ACL chưa cài để kiểm tra. Đây không phải kết quả nghiệm thu Service. Không tự cài hoặc bật enforcement trên máy làm việc trong lần kiểm tra này.
 
 Dùng máy/VM được phép, không dùng dữ liệu trẻ thật. Ghi phiên bản Windows, Python, commit, giờ bắt đầu/kết thúc và kết quả thực đo. Giữ bí mật token, PIN, mã ghép và khóa trong mọi bằng chứng.
 

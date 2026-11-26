@@ -9,6 +9,7 @@ from pydantic import BaseModel,ConfigDict,Field,StrictBool,ValidationError,model
 from sqlalchemy import delete
 from .models import LoginAccount,ParentProfile,WebSession,LoginAttempt,AuditLog,utc_now
 from .auth import password_hash,digest
+from .audit import change,parent_profile
 
 
 def normalize_email(value):
@@ -77,6 +78,7 @@ class PasswordProof(BaseModel):
 def issue_recovery(profile):
     raw=secrets.token_hex(16).upper()
     profile.recovery_hash=digest(raw)
+    profile.recovery_revision=(profile.recovery_revision or 0)+1
     return '-'.join(raw[index:index+8] for index in range(0,32,8))
 
 
@@ -135,7 +137,7 @@ def install_registration(app,templates):
             db.add(LoginAccount(identity=payload.email,password_hash=password_hash(payload.password)));db.flush()
             profile=ParentProfile(identity=payload.email,full_name=payload.full_name,phone=payload.phone,relationship=payload.relationship,consented_at=utc_now())
             code=issue_recovery(profile);db.add(profile)
-            db.add(AuditLog(actor=payload.email,owner_identity=payload.email,action='parent_registered',entity='account',entity_id=payload.email,new_value_json='{"consent":"privacy-v1"}'))
+            change(db,actor=payload.email,owner=payload.email,action='parent_registered',entity='account',entity_id=payload.email,old={},new={**parent_profile(profile),'credential_revision':1,'recovery_revision':profile.recovery_revision,'consent':'privacy-v1'})
             db.commit()
             return {'created':True,'email':payload.email,'recovery_code':code,'login_url':'/login'}
 
@@ -150,10 +152,12 @@ def install_registration(app,templates):
             begin_write(db)
             profile=db.get(ParentProfile,payload.email)
             if not profile or not profile.recovery_hash or not hmac.compare_digest(profile.recovery_hash,digest(payload.recovery_code)):raise HTTPException(401,'Email hoặc mã khôi phục không đúng, hoặc mã đã được dùng.')
-            db.get(LoginAccount,payload.email).password_hash=password_hash(payload.new_password)
+            account=db.get(LoginAccount,payload.email)
+            previous={'credential_revision':account.credential_revision,'recovery_revision':profile.recovery_revision}
+            account.password_hash=password_hash(payload.new_password);account.credential_revision+=1
             code=issue_recovery(profile)
             db.execute(delete(WebSession).where(WebSession.identity==payload.email))
-            db.add(AuditLog(actor=payload.email,owner_identity=payload.email,action='parent_recovered',entity='account',entity_id=payload.email))
+            change(db,actor=payload.email,owner=payload.email,action='parent_recovered',entity='account',entity_id=payload.email,old=previous,new={'credential_revision':account.credential_revision,'recovery_revision':profile.recovery_revision,'sessions_revoked':True})
             db.commit()
         response=JSONResponse({'recovered':True,'recovery_code':code,'login_url':'/login'})
         if request.state.identity==payload.email:response.delete_cookie('ogk_session')
@@ -176,9 +180,14 @@ def install_registration(app,templates):
         payload=await parse(request,ProfileInput)
         if isinstance(payload,JSONResponse):return payload
         with factory() as db:
+            from .request_workflow import begin_write
+            begin_write(db)
             row=own_profile(request,db)
+            previous=parent_profile(row)
+            if all(getattr(row,field)==getattr(payload,field) for field in ('full_name','phone','relationship')):return profile_payload(row)
             for field in ('full_name','phone','relationship'):setattr(row,field,getattr(payload,field))
-            db.add(AuditLog(actor=row.identity,owner_identity=row.identity,action='parent_profile_updated',entity='account',entity_id=row.identity))
+            row.profile_revision+=1
+            change(db,actor=row.identity,owner=row.identity,action='parent_profile_updated',entity='account',entity_id=row.identity,old=previous,new=parent_profile(row))
             db.commit();return profile_payload(row)
 
     @app.post('/auth/recovery-code')
@@ -191,6 +200,7 @@ def install_registration(app,templates):
             from .request_workflow import begin_write
             begin_write(db);db.refresh(row)
             if not verify(payload.current_password,db.get(LoginAccount,row.identity).password_hash):raise HTTPException(401,'Mật khẩu hiện tại không đúng.')
+            previous=row.recovery_revision
             code=issue_recovery(row)
-            db.add(AuditLog(actor=row.identity,owner_identity=row.identity,action='recovery_code_rotated',entity='account',entity_id=row.identity))
+            change(db,actor=row.identity,owner=row.identity,action='recovery_code_rotated',entity='account',entity_id=row.identity,old={'recovery_revision':previous},new={'recovery_revision':row.recovery_revision})
             db.commit();return {'recovery_code':code}

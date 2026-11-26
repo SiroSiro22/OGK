@@ -190,6 +190,8 @@ def install_auth(app, templates):
         if not 10 <= len(password) <= 128 or not password.strip() or len(str(data.get('current_password','')))>128:
             return JSONResponse({"detail":"Mật khẩu mới cần 10–128 ký tự"}, status_code=422)
         with factory() as db:
+            from .request_workflow import begin_write
+            begin_write(db)
             account=db.get(LoginAccount,request.state.identity)
             now=utc_now();key=digest('password-change:'+request.state.identity)
             attempt=db.get(LoginAttempt,key)
@@ -206,9 +208,10 @@ def install_auth(app, templates):
             if password==str(data.get('current_password','')):
                 return JSONResponse({'detail':'Mật khẩu mới cần khác mật khẩu hiện tại'},status_code=422)
             if attempt: db.delete(attempt)
-            account.password_hash=password_hash(password)
-            from .models import AuditLog
-            db.add(AuditLog(actor=request.state.identity,owner_identity=request.state.identity,action='password_changed',entity='account',entity_id=account.identity))
+            previous=account.credential_revision
+            account.password_hash=password_hash(password);account.credential_revision+=1
+            from .audit import change
+            change(db,actor=request.state.identity,owner=request.state.identity,action='password_changed',entity='account',entity_id=account.identity,old={'credential_revision':previous},new={'credential_revision':account.credential_revision,'sessions_revoked':True})
             db.execute(delete(WebSession).where(WebSession.identity==request.state.identity));db.commit()
         response=JSONResponse({"redirect":"/login"});response.delete_cookie("ogk_session")
         return response

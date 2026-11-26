@@ -6,6 +6,7 @@ OGK dùng cho lab có đồng thuận, chưa nghiệm thu triển khai với d�
 |---|---|---|
 | Họ tên, email, điện thoại tùy chọn và vai trò phụ huynh; thời điểm đồng thuận | Đăng ký tài khoản và xác định gia đình sở hữu | Đến khi operator xóa tài khoản; chính phụ huynh xem/sửa thông tin của mình |
 | Hash mã khôi phục ngẫu nhiên | Đặt lại mật khẩu khi quên | Đến khi dùng/tạo lại; chỉ hiển thị mã gốc một lần, không ghi mã vào audit |
+| Revision thông tin tài khoản, mật khẩu/PIN/token và mã khôi phục | Giải thích thay đổi trước/sau mà không ghi bí mật vào audit | Revision hiện tại tới khi xóa tài khoản/thiết bị; bản audit tối đa 90 ngày |
 | Hồ sơ, tuổi, child/device ID và quan hệ | Ghép thiết bị, phân quyền | Tới khi xóa; parent và trẻ đúng hồ sơ |
 | Quota, lịch, rule, lý do/người đặt | Minh bạch và thực thi | Policy hiện tại; lịch sử tối đa 90 ngày |
 | Sự kiện tối thiểu | Báo cáo sử dụng | Tối đa 90 ngày; parent và trẻ đúng hồ sơ |
@@ -35,6 +36,8 @@ Mỗi tài khoản parent quản lý hồ sơ/thiết bị của gia đình mìn
 
 Mật khẩu/PIN dùng scrypt với salt; session 12 giờ lưu hash, cookie HttpOnly/SameSite và Secure khi HTTPS. Có CSRF cả trước đăng nhập, throttle đăng nhập/đổi mật khẩu/ghép thiết bị, đổi/khôi phục thu hồi phiên và ghi audit. CLI khôi phục đòi quyền truy cập cục bộ; không nhận mật khẩu qua argv.
 
+Audit thông tin phụ huynh ghi tên/quan hệ trước-sau và revision; điện thoại chỉ ghi trạng thái đã cấu hình, không sao chép số điện thoại. Audit tài khoản chỉ chủ tài khoản xem, không đưa vào feed của trẻ. Bí mật xác thực và hash verifier không đi vào snapshot; thay bằng revision, thời hạn và trạng thái cấp/thu hồi. CLI khôi phục parent vô hiệu mã khôi phục cũ; thu hồi thiết bị hủy cả mã ghép chưa dùng. Audit lịch sử thiếu snapshot không được điền lại bằng suy đoán.
+
 Thiết bị enrollment nhận access 15 phút, refresh 30 ngày xoay một lần dùng, policy signing key và cleanup token riêng. Server lưu hash token; policy key được dẫn xuất từ khóa server được DPAPI bảo vệ. Cleanup token chỉ đọc lệnh xóa/ACK, không đọc policy/hoạt động. Thu hồi offline không tức thời.
 
 ## Mã hóa và truyền tải
@@ -53,6 +56,8 @@ Fingerprint enrollment là mã ngẫu nhiên theo lần cài, không đọc seri
 Service/tray trao đổi tên executable, active/visible flag, sequence và ACK qua loopback; không chuyển URL, nội dung hoặc credential server sang UI. Worker chưa khởi động trước tray và tự dừng khi mất tray/heartbeat. Xem [Service lab](report/windows-service.md).
 
 ## Retention, export và xóa
+
+Manifest miễn chặn là file hostname trường học/dịch vụ khẩn cấp do operator kiểm tra, không chứa hồ sơ trẻ. Hồ sơ chuẩn bị nghiệm thu dưới `.local/acceptance` giữ commit, phiên bản môi trường, số liệu RAM/Service/ACL và các ca chưa chạy; không tự thu hoạt động, mật khẩu hay token. Người vận hành quản lý thời hạn lưu và xóa bản bằng chứng cục bộ này. Tác vụ chuẩn bị không chạy enforcement hoặc thay DNS/firewall/Service.
 
 Mèo/cún, icon và chuyển động là SVG/CSS nội bộ, không gọi dịch vụ ảnh/font hoặc analytics. Browser localStorage chỉ giữ `ogk-ui-motion` (bật/tắt hoạt hình) và `ogk-ui-buddy` (mèo/cún). Mã khôi phục chỉ xuất hiện trong DOM của màn hình thành công; chỉ chép vào clipboard khi người dùng bấm nút, không lưu vào localStorage hoặc URL.
 

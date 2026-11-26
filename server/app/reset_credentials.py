@@ -15,13 +15,21 @@ def reset(factory,identity,password):
     elif not 10<=len(password)<=128 or not password.strip():
         raise ValueError('Parent/admin password must contain 10-128 characters')
     with factory() as db:
+        from .request_workflow import begin_write
+        begin_write(db)
         account=db.get(LoginAccount,identity)
         if not account:raise ValueError('Account not found')
-        if not child and identity!='admin@ogk.local' and not db.get(ParentProfile,identity):raise ValueError('Parent account not found')
-        account.password_hash=password_hash(password)
+        profile=db.get(ParentProfile,identity) if not child else None
+        if not child and identity!='admin@ogk.local' and not profile:raise ValueError('Parent account not found')
+        previous=account.credential_revision
+        previous_recovery=profile.recovery_revision if profile else None
+        account.password_hash=password_hash(password);account.credential_revision+=1
+        if profile:
+            profile.recovery_hash='';profile.recovery_revision+=1
         if child:db.execute(delete(WebSession).where(WebSession.child_id==int(child.group(1))))
         else:db.execute(delete(WebSession).where(WebSession.identity==identity))
-        db.add(AuditLog(actor='local-operator',owner_identity=None if child else identity,action='credential_recovered',entity='child' if child else 'account',entity_id=child.group(1) if child else identity))
+        from .audit import change
+        change(db,actor='local-operator',owner=None if child else identity,action='credential_recovered',entity='child' if child else 'account',entity_id=child.group(1) if child else identity,old={'credential_revision':previous,**({'recovery_revision':previous_recovery} if profile else {})},new={'credential_revision':account.credential_revision,'sessions_revoked':True,**({'recovery_revision':profile.recovery_revision,'recovery_configured':False} if profile else {})})
         db.commit()
 
 

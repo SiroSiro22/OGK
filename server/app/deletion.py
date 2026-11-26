@@ -20,8 +20,12 @@ def install_deletion(app,get_db):
     def create_profile(payload:ChildCreate,db=Depends(get_db)):
         child=Child(name=payload.name,age=payload.age,avatar=payload.avatar,parent_identity=db.info.get('identity') or 'parent@ogk.local');db.add(child);db.flush()
         device=Device(id='device-'+secrets.token_hex(12),child_id=child.id,name='Máy lab của '+payload.name,token_hash='')
-        db.add_all([device,Policy(child_id=child.id),LoginAccount(identity=f'child:{child.id}',password_hash=password_hash(payload.pin))])
-        db.add(AuditLog(actor='parent@ogk.local',action='profile_created',entity='child',entity_id=str(child.id),new_value_json=json.dumps({'name':child.name,'age':child.age})))
+        policy=Policy(child_id=child.id)
+        db.add_all([device,policy,LoginAccount(identity=f'child:{child.id}',password_hash=password_hash(payload.pin))]);db.flush()
+        from .audit import change
+        change(db,actor='parent@ogk.local',action='profile_created',entity='child',entity_id=child.id,old={},new={'name':child.name,'age':child.age,'avatar':child.avatar})
+        from .main import policy_payload
+        change(db,actor='parent@ogk.local',action='policy_created',entity='policy',entity_id=policy.id,old={},new=policy_payload(policy))
         db.commit()
         return {'id':child.id,'device_id':device.id}
 
@@ -37,11 +41,15 @@ def install_deletion(app,get_db):
 
     @app.post('/api/children/{child_id}/pin')
     def reset_pin(child_id:int,payload:PinReset,db=Depends(get_db)):
+        from .request_workflow import begin_write
+        begin_write(db)
         if not db.get(Child,child_id):raise HTTPException(404,'Không tìm thấy hồ sơ')
         account=db.get(LoginAccount,f'child:{child_id}')
-        account.password_hash=password_hash(payload.pin)
+        previous=account.credential_revision
+        account.password_hash=password_hash(payload.pin);account.credential_revision+=1
         db.execute(delete(WebSession).where(WebSession.child_id==child_id))
-        db.add(AuditLog(actor='parent@ogk.local',action='child_pin_reset',entity='child',entity_id=str(child_id)))
+        from .audit import change
+        change(db,actor='parent@ogk.local',action='child_pin_reset',entity='child',entity_id=child_id,old={'credential_revision':previous},new={'credential_revision':account.credential_revision,'sessions_revoked':True})
         db.commit()
         return {'ok':True}
 

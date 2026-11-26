@@ -99,16 +99,8 @@ def write_audit(
     old_value: dict | None = None,
     new_value: dict | None = None,
 ) -> None:
-    db.add(
-        AuditLog(
-            actor=actor,
-            action=action,
-            entity=entity,
-            entity_id=str(entity_id),
-            old_value_json=json.dumps(old_value or {}, ensure_ascii=False),
-            new_value_json=json.dumps(new_value or {}, ensure_ascii=False),
-        )
-    )
+    from .audit import change
+    change(db,actor=actor,action=action,entity=entity,entity_id=entity_id,old=old_value or {},new=new_value or {})
 
 
 def seed_demo(db: Session) -> None:
@@ -191,6 +183,8 @@ def create_app(
     seed: bool = True,
     loopback_only: bool | None = None,
 ) -> FastAPI:
+    from .safety import permanent_domains
+    permanent_domains()  # Refuse malformed safety configuration before accepting requests.
     app = FastAPI(
         title="OGK — Người Bạn Đồng Hành",
         version=APP_VERSION,
@@ -504,19 +498,24 @@ def create_app(
 
     @app.post('/api/devices/{device_id}/pair-code')
     def pair_code(device_id: str, db: Db):
+        from .request_workflow import begin_write
+        begin_write(db)
         device=db.get(Device,device_id)
         if not device: raise HTTPException(404,'Không tìm thấy thiết bị')
+        previous=db.scalar(select(PairingCode.expires_at).where(PairingCode.device_id==device_id,PairingCode.used_at.is_(None),PairingCode.expires_at>utc_now()))
         code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(8))
         # Only the latest code for a device remains redeemable.
         from sqlalchemy import delete
         db.execute(delete(PairingCode).where(PairingCode.device_id==device_id))
         db.add(PairingCode(code_hash=hashlib.sha256(code.encode()).hexdigest(),device_id=device_id,expires_at=utc_now()+timedelta(minutes=10)))
-        write_audit(db,actor='parent@ogk.local',action='pairing_consent',entity='device',entity_id=device_id,new_value={'consent':True,'code_ttl_seconds':600})
+        write_audit(db,actor='parent@ogk.local',action='pairing_consent',entity='device',entity_id=device_id,old_value={'pairing_pending':previous is not None,'expires_at':previous.isoformat()+'Z' if previous else None},new_value={'pairing_pending':True,'consent':True,'code_ttl_seconds':600})
         db.commit()
         return {'code':code,'expires_in_seconds':600}
 
     @app.post('/api/agent/enroll')
     def enroll(payload: EnrollmentIn, request:Request, db: Db):
+        from .request_workflow import begin_write
+        begin_write(db)
         if os.getenv('OGK_REQUIRE_ENROLLED_DEVICES','0')=='1' and not payload.fingerprint:raise HTTPException(422,'LAN enrollment requires an installation fingerprint')
         from .models import LoginAttempt
         limiter_key=hashlib.sha256(('pairing:'+(request.client.host if request.client else 'unknown')).encode()).hexdigest()
@@ -541,12 +540,14 @@ def create_app(
         credential=issue(db,device)
         device.fingerprint_hash=hashlib.sha256(payload.fingerprint.encode()).hexdigest() if payload.fingerprint else ''
         if payload.fingerprint:credential['fingerprint']=payload.fingerprint
-        write_audit(db,actor='agent',action='device_enrolled',entity='device',entity_id=device.id,new_value={'paired':True,'installation_fingerprint':bool(payload.fingerprint)})
+        write_audit(db,actor='agent:'+device.id,action='device_enrolled',entity='device',entity_id=device.id,old_value={'pairing_pending':True},new_value={'pairing_pending':False,'paired':True,'installation_fingerprint':bool(payload.fingerprint)})
         db.commit()
         return credential
 
     @app.post('/api/agent/token/refresh')
     def refresh_token(payload:RefreshIn,db:Db):
+        from .request_workflow import begin_write
+        begin_write(db)
         device=db.get(Device,payload.device_id)
         if not device or not device.token_hash:raise HTTPException(401,'Device revoked or removed')
         from .device_tokens import issue
@@ -557,12 +558,17 @@ def create_app(
 
     @app.post('/api/devices/{device_id}/revoke')
     def revoke(device_id: str, db: Db):
+        from .request_workflow import begin_write
+        begin_write(db)
         device=db.get(Device,device_id)
         if not device: raise HTTPException(404,'Không tìm thấy thiết bị')
+        previous={'access_enabled':bool(device.token_hash),'enrolled':db.get(DeviceCredential,device_id) is not None,'credential_revision':device.credential_revision}
         if device.token_hash and not db.get(DeviceCredential,device_id):device.deletion_token_hash=device.token_hash
         db.execute(delete(DeviceCredential).where(DeviceCredential.device_id==device_id))
+        db.execute(delete(PairingCode).where(PairingCode.device_id==device_id))
+        if device.token_hash:device.credential_revision+=1
         device.token_hash='';device.online=False
-        write_audit(db,actor='parent@ogk.local',action='device_revoked',entity='device',entity_id=device_id,new_value={'revoked':True})
+        write_audit(db,actor='parent@ogk.local',action='device_revoked',entity='device',entity_id=device_id,old_value=previous,new_value={'revoked':True,'access_enabled':False,'enrolled':False,'credential_revision':device.credential_revision})
         db.commit()
         return {'ok':True}
 

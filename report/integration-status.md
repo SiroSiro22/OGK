@@ -13,7 +13,7 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
-- 148 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 167 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
@@ -38,6 +38,10 @@ Bổ sung hộp xác nhận bỏ chặn + checkbox áp dụng cho bé khác, own
 Browser QA DB tạm cổng 8769: hủy rồi duyệt domain cho hai bé, kiểm tra cả hai có safe_domains mới, đổi avatar, hiện thông báo góc và viewport 390px không tràn ngang; không thấy console error. Chưa thử khóa/DNS Windows thật; các thao tác QA policy không kết nối Agent thực.
 
 ## Giới hạn triển khai
+
+Đã bổ sung snapshot audit trước/sau cho avatar, profile tài khoản, credential/recovery revision, enrollment/rotation/revoke, policy khi cộng giờ và ACK; không ghi bí mật/hash verifier hoặc sao chép số điện thoại. Thu hồi cũng hủy mã ghép đang chờ; CLI recovery parent vô hiệu mã khôi phục cũ. Snapshot lịch sử thiếu dữ liệu không được dựng lại. Có test migration revision, chống lặp ACK và mã ghép sau revoke.
+
+Có manifest miễn chặn riêng cho trường học/dịch vụ khẩn cấp, kiểm tra cấu trúc trước startup; fixture không được tính là tên miền thực đã cấu hình. Chưa có manifest trường học/dịch vụ thực do operator duyệt trên máy này. Script prepare-acceptance đã chạy chỉ đọc: 21 ca NOT_RUN, Service/ACL chưa cài. Mẫu bằng chứng ở `.local/acceptance`, không có phép đo khóa/DNS/SCM thực phát sinh.
 
 Đăng ký phụ huynh có thông tin hồ sơ, consent, mã khôi phục dùng một lần, sửa thông tin riêng và thu hồi phiên đúng chủ tài khoản. Có test hai gia đình không đọc/sửa chéo, đăng ký/khôi phục đồng thời và migration DB/phiên cũ. Người đặt policy/lệnh/thông báo Agent lấy từ chủ tài khoản thực. Email/SMS xác minh chưa cấu hình; xóa tài khoản parent và mời thêm người cùng quản lý chưa có giao diện.
 

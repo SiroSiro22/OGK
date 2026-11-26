@@ -2,7 +2,7 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-Bản tích hợp lab đã có 148 test đạt ngày 26/11/2026. Có chế độ foreground và bộ cài Service SYSTEM + tray tách quyền qua IPC. Chưa xác nhận nghiệm thu toàn bộ: cài/chạy SCM thật, đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab.
+Bản tích hợp lab đã có 167 test đạt ngày 26/11/2026. Có chế độ foreground và bộ cài Service SYSTEM + tray tách quyền qua IPC. Chưa xác nhận nghiệm thu toàn bộ: cài/chạy SCM thật, đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab.
 
 ## Cài hoặc cập nhật
 
@@ -51,6 +51,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
 ~~~
 
 ## Service SYSTEM và kiểm tra môi trường
+
+Để chuẩn bị hồ sơ nghiệm thu mà không khóa máy, đóng app, đổi DNS/firewall hoặc cài Service:
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\prepare-acceptance.ps1
+~~~
+
+Script tạo thư mục mới dưới `.local/acceptance/`, gồm `preflight.json` (môi trường chỉ đọc) và `acceptance.json` (commit, phiên bản thư viện, 21 ca theo test-plan). Tất cả ca khởi tạo `NOT_RUN`, tổng thể `NOT_ACCEPTED`; không tự suy “Đạt” từ test tự động. Ghi số đo và đường dẫn bằng chứng sau khi chạy trên VM/máy lab được phép. Không ghi token/PIN/mã khôi phục vào bằng chứng. Script từ chối ghi đè thư mục đã có.
 
 Chế độ này có bộ cài/gỡ riêng, runtime đặt trong Program Files, cache SYSTEM trong ProgramData và ACL chỉ SYSTEM/Administrators ghi. Tray của tài khoản trẻ dùng IPC token chỉ để gửi metadata và nhận trạng thái/ACK khóa; không đọc credential server. Bộ cài không tự start và không thay DNS/firewall. Xem [hướng dẫn Service lab](report/windows-service.md) trước khi cài trong VM; chưa thử SCM dưới SYSTEM trên máy hiện tại.
 
@@ -105,6 +113,21 @@ Trạng thái là **Đang sử dụng máy**, **Đang nghỉ hoặc máy đang k
 Sau cập nhật, dừng server bằng Ctrl+C, chạy lại run-server.ps1 và tải lại trang bằng Ctrl+F5. Agent áp policy khi đồng bộ; không cần xóa DB hay khóa DPAPI.
 
 Nếu đăng nhập xong hiện **Internal Server Error** trong lúc nâng cấp: tài khoản có thể đã đăng nhập thành công nhưng dashboard đang dùng template mới với process Python cũ. Đã thêm fallback cho avatar/trạng thái để tránh lỗi này và test hồi quy. Vẫn cần dừng/chạy lại server để nạp route/model/migration mới, sau đó Ctrl+F5; không đăng ký lại hoặc xóa DB. Khi endpoint gia đình chưa nạp, giao diện hiển thị hướng dẫn khởi động lại.
+
+Audit lưu giá trị trước/sau cho policy, avatar, thông tin tài khoản, cấp/đổi credential và trạng thái lệnh. Mật khẩu/PIN/token chỉ thể hiện qua số revision tăng dần; không ghi bí mật hoặc hash verifier vào audit. Thông tin điện thoại chỉ ghi đã cấu hình hay chưa, kèm revision hồ sơ; không sao chép số vào lịch sử. Cộng 15 phút có audit policy riêng để trẻ xem được thay đổi hạn mức. Retry không tạo lại audit ACK hoặc cộng lại giờ. Dữ liệu audit cũ thiếu snapshot được giữ nguyên, không tự tạo lịch sử giả.
+
+Thu hồi thiết bị đồng thời vô hiệu access/refresh và mọi mã ghép chưa dùng của thiết bị; tạo mã đồng ý mới mới cho phép enrollment lại. Khôi phục tài khoản phụ huynh bằng CLI cục bộ vô hiệu cả mã khôi phục cũ: sau khi đăng nhập bằng mật khẩu mới, vào Thông tin phụ huynh để tạo/lưu mã mới.
+
+## Miễn chặn do người vận hành lab đặt
+
+`tongdai111.vn` luôn được miễn chặn; `school.example` là fixture lab. Có thể thêm hostname bằng `OGK_ALWAYS_ALLOW_DOMAINS` hoặc một manifest JSON riêng cho trường học và dịch vụ khẩn cấp:
+
+~~~powershell
+$env:OGK_SAFETY_MANIFEST = 'Q:\duong-dan-lab\safety.json'
+powershell -ExecutionPolicy Bypass -File .\scripts\run-server.ps1
+~~~
+
+Tham khảo cấu trúc trong `shared/safety-manifest.example.json`: hai mảng `schools` và `emergency_services`, chỉ nhận hostname, không nhận URL/đường dẫn. Người vận hành phải thay fixture bằng tên miền thực đã kiểm tra và được phép dùng; không suy ra tên trường/dịch vụ từ dữ liệu trẻ. File mẫu `.example` và các miền dành cho tài liệu không được tính là cấu hình thực. Cấu hình sai bị từ chối lúc khởi động. Giữ file này riêng, không sửa khi server đang chạy; dừng/chạy lại sau thay đổi. Các miền này được đưa vào policy ký HMAC, phụ huynh không gỡ qua dashboard; tên miền và miền con luôn ưu tiên trước luật chặn. Việc miễn chặn DNS không chứng minh tính năng gọi khẩn cấp của Windows đã được nghiệm thu; kiểm tra riêng trong VM.
 
 ## HTTPS/WSS trong LAN lab
 
@@ -170,7 +193,7 @@ Miễn chặn cố định có tongdai111.vn và school.example (placeholder lab
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-148 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
+167 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
 
 Kiểm tra dependency ngày 25/11/2026 bằng pip-audit: không thấy lỗ hổng đã công bố trong requirements tại thời điểm kiểm tra. Đã xem dashboard desktop và trang trẻ ở viewport 390px, lưu lịch 336 ô và tải báo cáo trên DB demo tạm; chữ tiếng Việt rõ, không thấy lỗi console hoặc tràn ngang toàn trang.
 
