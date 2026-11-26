@@ -8,7 +8,7 @@ Từ thư mục gốc chạy:
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-Ngày 26/11/2026: 167 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
+Ngày 26/11/2026: 174 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
 
 Phạm vi: auth/role/CSRF/throttle; policy/weekly slots/UTC+7; active-time, idle/lock/gián đoạn và counter/grace/rollback qua restart; HMAC/version/offline; app hash và DNS; event bảy trường/idempotency; retention/xóa/ACK; AES-GCM/DPAPI/tamper; TLS/pinning trước credential; access/refresh/replay; WSS/command ACK; nhiều hồ sơ/thiết bị; admin, khôi phục và export.
 
@@ -51,6 +51,8 @@ Dùng máy/VM được phép, không dùng dữ liệu trẻ thật. Ghi phiên 
 Chạy preview trước; chỉ bật cờ enforcement sau khi đã lưu công việc trong VM lab. Không chạy test lùi đồng hồ trên máy làm việc. Không đưa key/credential vào ảnh bằng chứng.
 
 ## Khoảng trống kiến trúc
+
+Ca F2-03/F2-04 có công cụ `measure-dns.ps1` hỗ trợ thu số liệu DNS qua UDP/TCP và CNAME SafeSearch. Resolver đối chứng không trả lời được được đánh dấu INCONCLUSIVE, không được dùng để chứng minh đạt tỷ lệ chặn. Thực thi hiện có chỉ dùng fixture/resolver loopback tổng hợp; vẫn cần DNS/browser/adapter VM thực. Xem domain-test-data.md để chuẩn bị CSV và IP resolver được phép dùng.
 
 Đã có code Service/SYSTEM/tray/IPC cùng installer ACL, có test lifecycle với worker giả và runtime smoke. Chưa chạy SCM dưới SYSTEM, kiểm tra effective access/recovery, độ trễ khóa qua IPC hoặc chống giả lập sensor cùng user. Chạy các ca bổ sung trong windows-service.md trước khi đánh dấu đạt kiến trúc.
 

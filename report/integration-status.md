@@ -13,7 +13,7 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
-- 167 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 174 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
@@ -34,6 +34,8 @@ Duyệt báo chặn nhầm đã nối với thay đổi policy DNS/hash thật, 
 Browser QA trên DB tạm đã kiểm tra miền ra khỏi danh sách chặn/được thêm allow và cập nhật sang trang trẻ, grant, deny, hash allow, stale form 409 và giữ bản nháp. Xem request-workflow.md. Test import dùng DB tạm để không migrate/seed DB đang chạy của người dùng.
 
 Bổ sung hộp xác nhận bỏ chặn + checkbox áp dụng cho bé khác, ownership/transaction/idempotency cho toàn bộ lựa chọn, avatar theo hồ sơ, feed/thông báo gia đình và trạng thái Agent theo phút/giờ/ngày. Test Agent gắn hồ sơ thứ hai gửi 120 giây làm giảm riêng quota bé đó; heartbeat không bị cộng lại vào usage. Đã tái hiện dashboard 500 khi template mới chạy trên process cũ, thêm fallback và xác nhận trang đang mở hoạt động lại; có test bỏ context mới để chống hồi quy.
+
+Có công cụ đo F2 với proxy + resolver đối chứng, đếm 50/20, ≥95%, false-positive giáo dục và CNAME SafeSearch trên cả UDP/TCP. Test loopback có trao đổi DNS wire thực với fixture an toàn; NXDOMAIN/timeout từ baseline ghi INCONCLUSIVE, không tạo kết quả đạt giả. Kết quả có scope CONTROLLED_LAB/RESOLVER_PROBE và luôn windows_acceptance=false; browser/adapter VM vẫn chưa nghiệm thu.
 
 Browser QA DB tạm cổng 8769: hủy rồi duyệt domain cho hai bé, kiểm tra cả hai có safe_domains mới, đổi avatar, hiện thông báo góc và viewport 390px không tràn ngang; không thấy console error. Chưa thử khóa/DNS Windows thật; các thao tác QA policy không kết nối Agent thực.
 
