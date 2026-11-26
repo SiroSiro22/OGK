@@ -65,10 +65,13 @@ class LabResolver(BaseResolver):
         if message: self.notify(message)
 
     def _forward(self,request,tcp):
-        response=DNSRecord.parse(request.send(self.upstream,self.upstream_port,tcp=tcp,timeout=2))
-        if response.header.tc and not tcp:
+        # Client and upstream transports are independent. Some LAN resolvers
+        # answer UDP but drop TCP, even for small responses to TCP clients.
+        # Prefer UDP upstream; retry TCP only when the answer is truncated.
+        response=DNSRecord.parse(request.send(self.upstream,self.upstream_port,tcp=False,timeout=2))
+        if response.header.tc:
             response=DNSRecord.parse(request.send(self.upstream,self.upstream_port,tcp=True,timeout=2))
-        if response.header.id!=request.header.id or response.q!=request.q or not response.header.qr:
+        if response.header.id!=request.header.id or response.q!=request.q or not response.header.qr or response.header.tc:
             raise ValueError('Upstream response mismatch')
         return response
 

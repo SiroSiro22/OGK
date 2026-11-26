@@ -104,6 +104,23 @@ def test_udp_tcp_loopback_listener():
     finally:proxy.stop()
 
 
+@pytest.mark.parametrize('client_tcp',[False,True])
+@pytest.mark.parametrize('truncated',[False,True])
+def test_upstream_transport_is_independent_and_retries_tcp_only_on_truncation(monkeypatch,client_tcp,truncated):
+    calls=[]
+    def send(request,host,port,tcp=False,timeout=2):
+        calls.append(tcp)
+        response=request.reply()
+        if truncated and not tcp:response.header.tc=1
+        else:response.add_answer(RR(request.q.qname,QTYPE.A,rdata=A('192.0.2.10')))
+        return response.pack()
+    monkeypatch.setattr(DNSRecord,'send',send)
+    engine=LabResolver(lambda:({},True),'192.0.2.53',categories={})
+    response=engine._forward(DNSRecord.question('school.example'),client_tcp)
+    assert calls==([False,True] if truncated else [False])
+    assert response.rr[0].rdata==A('192.0.2.10') and not response.header.tc
+
+
 def test_dns_policy_event_and_report(client):
     policy=client.get('/api/children/1/policy').json();policy['safe_search']=True
     policy['category_actions']={'social':'allow'}

@@ -2,7 +2,7 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-Bản tích hợp lab đã có 177 test đạt ngày 26/11/2026. Có chế độ foreground và bộ cài Service SYSTEM + tray tách quyền qua IPC. Chưa xác nhận nghiệm thu toàn bộ: cài/chạy SCM thật, đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab.
+Bản tích hợp lab đã có 181 test đạt ngày 26/11/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: quota/grace/lịch thực, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
 
 ## Cài hoặc cập nhật
 
@@ -197,7 +197,7 @@ Miễn chặn cố định có tongdai111.vn và school.example (placeholder lab
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-177 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
+181 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
 
 Kiểm tra dependency ngày 25/11/2026 bằng pip-audit: không thấy lỗ hổng đã công bố trong requirements tại thời điểm kiểm tra. Đã xem dashboard desktop và trang trẻ ở viewport 390px, lưu lịch 336 ô và tải báo cáo trên DB demo tạm; chữ tiếng Việt rõ, không thấy lỗi console hoặc tràn ngang toàn trang.
 
