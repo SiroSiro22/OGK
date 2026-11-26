@@ -31,6 +31,16 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
     Base.metadata.create_all(engine)
     # Additive upgrade: preserve existing demo databases and policies.
     if target.startswith("sqlite"):
+        upgrades={'web_sessions':{'identity':"TEXT NOT NULL DEFAULT ''"},'children':{'parent_identity':"TEXT NOT NULL DEFAULT 'parent@ogk.local'"},'policies':{'updated_by':"TEXT NOT NULL DEFAULT 'parent@ogk.local'"},'audit_logs':{'owner_identity':"TEXT NOT NULL DEFAULT 'parent@ogk.local'"},'data_deletions':{'owner_identity':"TEXT NOT NULL DEFAULT 'parent@ogk.local'"}}
+        for table,additions in upgrades.items():
+            present={column['name'] for column in inspect(engine).get_columns(table)}
+            with engine.begin() as connection:
+                for name,definition in additions.items():
+                    if name not in present:connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {definition}'))
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE web_sessions SET identity=CASE WHEN role='parent' THEN 'parent@ogk.local' WHEN role='admin' THEN 'admin@ogk.local' ELSE 'child:'||child_id END WHERE identity=''"))
+            for table,column in (('children','parent_identity'),('audit_logs','owner_identity'),('data_deletions','owner_identity')):
+                connection.exec_driver_sql(f'CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table}({column})')
         columns = {column["name"] for column in inspect(engine).get_columns("policies")}
         with engine.begin() as connection:
             if "weekend_limit_minutes" not in columns:
@@ -67,6 +77,7 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
                     connection.exec_driver_sql('CREATE INDEX '+name+' ON devices(child_id)')
     from .storage_crypto import migrate_sensitive_text
     from . import audit_context  # Register audit provenance before any ORM writes.
+    from . import ownership  # Apply ownership to every scoped ORM SELECT.
     migrate_sensitive_text(engine)
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

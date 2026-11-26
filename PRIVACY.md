@@ -4,6 +4,8 @@ OGK dùng cho lab có đồng thuận, chưa nghiệm thu triển khai với d�
 
 | Dữ liệu | Mục đích | Lưu giữ/quyền đọc |
 |---|---|---|
+| Họ tên, email, điện thoại tùy chọn và vai trò phụ huynh; thời điểm đồng thuận | Đăng ký tài khoản và xác định gia đình sở hữu | Đến khi operator xóa tài khoản; chính phụ huynh xem/sửa thông tin của mình |
+| Hash mã khôi phục ngẫu nhiên | Đặt lại mật khẩu khi quên | Đến khi dùng/tạo lại; chỉ hiển thị mã gốc một lần, không ghi mã vào audit |
 | Hồ sơ, tuổi, child/device ID và quan hệ | Ghép thiết bị, phân quyền | Tới khi xóa; parent và trẻ đúng hồ sơ |
 | Quota, lịch, rule, lý do/người đặt | Minh bạch và thực thi | Policy hiện tại; lịch sử tối đa 90 ngày |
 | Sự kiện tối thiểu | Báo cáo sử dụng | Tối đa 90 ngày; parent và trẻ đúng hồ sơ |
@@ -27,7 +29,9 @@ Endpoint sự kiện cũ vẫn phục vụ tương thích lab. Không thu URL đ
 
 ## Xác thực và quyền
 
-Parent quản lý nhiều hồ sơ/thiết bị trong một gia đình. Trẻ chỉ đọc/gửi yêu cầu cho hồ sơ của mình. Admin chỉ thấy số liệu vận hành tổng hợp, không có quyền đọc hồ sơ/báo cáo. Chưa có ownership nhiều gia đình.
+Mỗi tài khoản parent quản lý hồ sơ/thiết bị của gia đình mình. Query dashboard, policy, báo cáo, yêu cầu, audit, lệnh và receipt xóa được giới hạn theo chủ sở hữu. Trẻ chỉ đọc/gửi yêu cầu cho hồ sơ của mình. Admin chỉ thấy số liệu vận hành tổng hợp, không có quyền đọc hồ sơ/báo cáo. Dữ liệu trước nâng cấp được gán cho tài khoản demo; chưa có chia sẻ quyền giữa hai phụ huynh.
+
+Đăng ký có xác nhận đồng thuận; điện thoại là tùy chọn. Bản lab không gửi email/SMS và không tuyên bố đã xác minh email hoặc danh tính người giám hộ. Khôi phục cần email và mã ngẫu nhiên 128 bit dùng một lần, chỉ lưu SHA-256; sau khôi phục cấp mã mới và thu hồi các phiên đúng tài khoản. Có CSRF, kiểm tra Origin, giới hạn 5 lần/15 phút theo hash IP riêng cho đăng ký/khôi phục/tạo mã. Khi mất cả mật khẩu và mã, CLI yêu cầu quyền cục bộ. Xóa hồ sơ trẻ không xóa tài khoản phụ huynh; việc xóa tài khoản phụ huynh hiện cần operator hỗ trợ.
 
 Mật khẩu/PIN dùng scrypt với salt; session 12 giờ lưu hash, cookie HttpOnly/SameSite và Secure khi HTTPS. Có CSRF cả trước đăng nhập, throttle đăng nhập/đổi mật khẩu/ghép thiết bị, đổi/khôi phục thu hồi phiên và ghi audit. CLI khôi phục đòi quyền truy cập cục bộ; không nhận mật khẩu qua argv.
 
@@ -38,7 +42,7 @@ Thiết bị enrollment nhận access 15 phút, refresh 30 ngày xoay một lầ
 - Mặc định loopback HTTP. LAN opt-in bắt buộc HTTPS/WSS và enrollment; cấm mật khẩu mặc định parent/admin.
 - Agent kiểm tra CA/tên máy, TLS tối thiểu 1.2 và SHA-256 pin trước khi gửi credential; không theo redirect.
 - Queue, credential và state cache Agent mã hóa AES-GCM với nonce ngẫu nhiên/AAD.
-- Server mã hóa các trường tên, JSON policy, subject sự kiện/yêu cầu, lý do/phản hồi, actor/giá trị audit và lý do lệnh. Metadata ID, thời điểm, số liệu/quota và hash verifier vẫn lưu rõ; không tuyên bố mã hóa toàn bộ SQLite.
+- Server mã hóa các trường tên (gồm tên phụ huynh), điện thoại, JSON policy, subject sự kiện/yêu cầu, lý do/phản hồi, actor/giá trị audit và lý do lệnh. Email định danh, quan hệ/chủ sở hữu, thời điểm, số liệu/quota và hash verifier vẫn lưu rõ; không tuyên bố mã hóa toàn bộ SQLite.
 - Khóa được DPAPI current-user bảo vệ. Giữ .local/server-data.key.dpapi, khóa policy và sidecar cache cùng DB. Không commit khóa. Thay tài khoản/máy hoặc xóa khóa có thể làm mất khả năng giải mã.
 - Chuyển đổi plaintext cũ chỉ diễn ra một lần có marker; sửa ciphertext/đưa plaintext vào sau đó bị từ chối.
 
@@ -49,6 +53,8 @@ Fingerprint enrollment là mã ngẫu nhiên theo lần cài, không đọc seri
 Service/tray trao đổi tên executable, active/visible flag, sequence và ACK qua loopback; không chuyển URL, nội dung hoặc credential server sang UI. Worker chưa khởi động trước tray và tự dừng khi mất tray/heartbeat. Xem [Service lab](report/windows-service.md).
 
 ## Retention, export và xóa
+
+Mèo/cún, icon và chuyển động là SVG/CSS nội bộ, không gọi dịch vụ ảnh/font hoặc analytics. Browser localStorage chỉ giữ `ogk-ui-motion` (bật/tắt hoạt hình) và `ogk-ui-buddy` (mèo/cún). Mã khôi phục chỉ xuất hiện trong DOM của màn hình thành công; chỉ chép vào clipboard khi người dùng bấm nút, không lưu vào localStorage hoặc URL.
 
 Giao diện tự cập nhật feed yêu cầu theo đúng hồ sơ, gồm trạng thái/luật và audit liên quan. Browser sessionStorage chỉ giữ mã gửi và hash nội dung để retry, không giữ nguyên văn lý do. Lịch sử duyệt/từ chối vẫn giữ tới retention; không xóa lịch sử khi bỏ một luật chặn. Trẻ không có quyền duyệt, admin không đọc feed hồ sơ.
 

@@ -8,12 +8,12 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 | F1 | Active-time, idle/desktop sensor, lịch 7×48 UTC+7, quota, cảnh báo, grace/restart, rollback, signed policy/offline, LockWorkStation opt-in | Win+L/idle/sleep; đo ±30 giây/giờ, khóa ngoài lịch ≤5 giây, policy ≤60 giây và cảnh báo/grace trên máy thật |
 | F2 | Rule SHA-256, allow ưu tiên, delay/protected-process, DNS UDP/TCP, SafeSearch, fixture 200 miền, test 50/20 tổng hợp | Ứng dụng và adapter/browser Windows thật, bộ miền lab được duyệt; proxy không chống DoH/DoT/VPN |
 | F3 | Event v2 đúng bảy trường, receipt chống trùng, báo cáo/export tổng hợp JSON, retention 90 ngày, xóa server/cache và ACK | Kiểm tra online/offline qua restart thực, retention dài hạn, backup/snapshot ngoài phạm vi xóa logic |
-| F4 | Enrollment kèm fingerprint ngẫu nhiên, token rotation/revoke, n trẻ/m thiết bị, WSS, heartbeat 60 giây, batch event, audit IP; code Service SYSTEM + tray/IPC và installer ACL | Nghiệm thu SCM SYSTEM, ACL/effective access, recovery và latency thật; chống giả lập sensor cùng user chưa chứng minh; nhiều gia đình riêng không thuộc mô hình một parent |
+| F4 | Enrollment kèm fingerprint ngẫu nhiên, token rotation/revoke, n trẻ/m thiết bị, WSS, heartbeat 60 giây, batch event, audit IP; code Service SYSTEM + tray/IPC và installer ACL; ownership nhiều tài khoản phụ huynh | Nghiệm thu SCM SYSTEM, ACL/effective access, recovery và latency thật; chống giả lập sensor cùng user chưa chứng minh; chưa chia sẻ một gia đình giữa nhiều phụ huynh |
 | F5 | TLS/hostname/CA/pinning, AES-GCM + DPAPI, session/CSRF pre-login/throttle, admin giới hạn, đổi/khôi phục mật khẩu/PIN | Triển khai trust/firewall và kiểm thử bảo mật LAN; DPAPI current-user không bảo vệ khỏi chương trình chạy cùng tài khoản |
 
 ## Bằng chứng đã có
 
-- 130 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 138 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
@@ -34,6 +34,10 @@ Duyệt báo chặn nhầm đã nối với thay đổi policy DNS/hash thật, 
 Browser QA trên DB tạm đã kiểm tra miền ra khỏi danh sách chặn/được thêm allow và cập nhật sang trang trẻ, grant, deny, hash allow, stale form 409 và giữ bản nháp. Xem request-workflow.md. Test import dùng DB tạm để không migrate/seed DB đang chạy của người dùng.
 
 ## Giới hạn triển khai
+
+Đăng ký phụ huynh có thông tin hồ sơ, consent, mã khôi phục dùng một lần, sửa thông tin riêng và thu hồi phiên đúng chủ tài khoản. Có test hai gia đình không đọc/sửa chéo, đăng ký/khôi phục đồng thời và migration DB/phiên cũ. Người đặt policy/lệnh/thông báo Agent lấy từ chủ tài khoản thực. Email/SMS xác minh chưa cấu hình; xóa tài khoản parent và mời thêm người cùng quản lý chưa có giao diện.
+
+UI dùng font hệ thống, icon/SVG nội bộ, mèo/cún động có nút tạm dừng và reduced-motion; lời chào hiển thị tên và phút còn lại theo feed hiện có. Browser QA trên DB tạm xác nhận trang đăng ký, đăng nhập, thông tin tài khoản, khôi phục và lời chào trẻ; màn hình nhỏ không tràn ngang, không thấy console error. Quy trình tạo/đổi credential được kiểm tra bằng TestClient trên DB tạm; QA trình duyệt không thay credential người dùng.
 
 Server mặc định loopback, preview mặc định. LAN là opt-in, cần TLS và đổi mật khẩu mặc định parent/admin; thiết bị LAN phải enrollment. Không tự cài trust root, đổi DNS adapter hoặc firewall.
 

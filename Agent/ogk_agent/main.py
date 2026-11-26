@@ -450,7 +450,7 @@ class TransparentAgent:
             rules=(self.time_runtime.policy or {}).get('application_rules',[])
             if decision['valid'] and self.visible() and rules and now>=next_app_scan and (app_thread is None or not app_thread.is_alive()):
                 app_thread=threading.Thread(target=self.scan_apps,daemon=True);app_thread.start();next_app_scan=now+2
-            self.app_controller.tick(self.app_snapshots,rules,now,username=self.config.child_windows_user,valid=decision['valid'],visible=self.visible() and not self.erased_event.is_set(),enabled=self.config.application_enforcement,notify=self.notify,terminate=lambda snapshot:False if self.erased_event.is_set() else self.apps.terminate(snapshot),record=self.queue_app_event)
+            self.app_controller.tick(self.app_snapshots,rules,now,username=self.config.child_windows_user,valid=decision['valid'],visible=self.visible() and not self.erased_event.is_set(),enabled=self.config.application_enforcement,notify=self.notify,terminate=lambda snapshot:False if self.erased_event.is_set() else self.apps.terminate(snapshot),record=self.queue_app_event,updated_by=(self.time_runtime.policy or {}).get('updated_by','Phụ huynh'))
             for message in decision['notices']:
                 if 'đồng hồ lùi' not in message or not self.rollback_seen: self.notify(message)
                 if 'Còn không quá' in message:self.queue_app_event('quota_warning','')
@@ -459,7 +459,7 @@ class TransparentAgent:
             self.rollback_seen=decision['rollback']
             if decision['reason'] and decision['reason']!=self.last_decision:
                 self.reason_since=now
-                self.notify(f"{decision['reason']} · Người đặt: parent@ogk.local · {'khóa opt-in' if self.config.enforcement_enabled else 'preview'}")
+                self.notify(f"{decision['reason']} · Người đặt: {self.policy.get('updated_by','Phụ huynh')} · {'khóa opt-in' if self.config.enforcement_enabled else 'preview'}")
             if not decision['valid'] and self.last_decision!='offline':
                 self.notify('Policy chưa xác minh hoặc cache hết hạn/khác phiên Windows. Không áp hạn chế.')
             self.last_decision=decision['reason'] if decision['valid'] else 'offline'

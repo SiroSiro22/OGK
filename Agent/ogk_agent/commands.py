@@ -25,7 +25,7 @@ class CommandConsumer:
         if datetime.fromisoformat(body['expires_at'].replace('Z','+00:00')).timestamp()<trusted:raise ValueError('Expired command')
         status='failed';kind=body['kind']
         if not agent.erased_event.is_set():
-            agent.notify(f"Lệnh {kind}: {body['reason']} · Người đặt: parent@ogk.local")
+            agent.notify(f"Lệnh {kind}: {body['reason']} · Người đặt: {body.get('set_by','Phụ huynh')}")
             if kind=='add_time':
                 agent.refresh();status='applied'
             elif kind=='unlock':

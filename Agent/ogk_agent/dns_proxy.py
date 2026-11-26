@@ -83,7 +83,7 @@ class LabResolver(BaseResolver):
             # Only a coarse two-label name is queued; never log query packets.
             subject='.'.join(host.split('.')[-2:])[:128]
             if action=='block':
-                self.observe('blocked_domain',subject,f'Miền {subject} bị hạn chế: {reason} · Người đặt: parent@ogk.local')
+                self.observe('blocked_domain',subject,f"Miền {subject} bị hạn chế: {reason} · Người đặt: {policy.get('updated_by','Phụ huynh')}")
                 reply.header.rcode=RCODE.NXDOMAIN;return reply
             if valid: self.observe('domain_query',subject)
             target=SAFE_SEARCH.get(host) if valid and policy.get('safe_search') else None

@@ -7,7 +7,7 @@ from datetime import timedelta
 from fastapi import Depends,HTTPException,Request,WebSocket,WebSocketDisconnect
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from .models import Device,DeviceCredential,DeviceCommand,Policy,AuditLog,utc_now
+from .models import Child,Device,DeviceCredential,DeviceCommand,Policy,AuditLog,utc_now
 from .schemas import CommandIn,CommandAck
 from .device_tokens import policy_key
 
@@ -32,6 +32,7 @@ def install_commands(app,get_db,authenticate_device):
             policy=db.scalar(select(Policy).where(Policy.child_id==device.child_id))
             if policy.extra_minutes_date!=today_key():policy.extra_minutes_today=0;policy.extra_minutes_date=today_key()
             policy.extra_minutes_today+=15;policy.version+=1;policy.updated_at=utc_now()
+            policy.updated_by=db.info.get('identity') or 'parent@ogk.local'
             record_server_event(db,device.child_id,'override_granted','server-command-'+hashlib.sha256(command.id.encode()).hexdigest()[:40])
         db.add(AuditLog(actor='parent@ogk.local',action='command_'+payload.kind,entity='device',entity_id=device_id,new_value_json=json.dumps({'reason':payload.reason})))
         db.commit()
@@ -75,7 +76,7 @@ def install_commands(app,get_db,authenticate_device):
                     rows=db.scalars(select(DeviceCommand).where(DeviceCommand.device_id==device.id,DeviceCommand.status=='pending',DeviceCommand.expires_at>utc_now()).order_by(DeviceCommand.created_at).limit(10)).all()
                     commands=[]
                     for row in rows:
-                        body={'id':row.id,'device_id':device.id,'kind':row.kind,'reason':row.reason,'expires_at':row.expires_at.isoformat()+'Z'}
+                        body={'id':row.id,'device_id':device.id,'kind':row.kind,'reason':row.reason,'set_by':db.scalar(select(Child.parent_identity).where(Child.id==device.child_id)),'expires_at':row.expires_at.isoformat()+'Z'}
                         body['signature']=hmac.new(signing.encode(),json.dumps(body,sort_keys=True,separators=(',',':')).encode(),hashlib.sha256).hexdigest();commands.append(body)
                 await websocket.send_json({'commands':commands})
                 await asyncio.sleep(.5)

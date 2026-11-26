@@ -1,5 +1,5 @@
 document.querySelector('#logout-button')?.addEventListener('click',async()=>{const response=await fetch('/auth/logout',{method:'POST'});if(response.ok)location.href='/login';});
-document.querySelector('#change-password')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;try{const response=await fetch('/auth/change-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});const data=await response.json();if(!response.ok)throw new Error(data.detail);location.href='/login';}catch(error){document.querySelector('#password-message').textContent=error.message;}finally{button.disabled=false;}});
+document.querySelector('#change-password')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('[type="submit"]');button.disabled=true;try{const response=await fetch('/auth/change-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});const data=await response.json();if(!response.ok)throw new Error(data.detail);location.href='/login';}catch(error){document.querySelector('#password-message').textContent=error.message;}finally{button.disabled=false;}});
 const toast = (message, isError = false) => {
   const node = document.getElementById("toast");
   if (!node) return;
@@ -20,18 +20,18 @@ const buildApplicationRule = (rule = {}) => {
   }
   const remove=document.createElement('button');remove.type='button';remove.className='remove-app-rule';remove.textContent='Xóa luật';row.append(remove);return row;
 };
-document.querySelector('#reset-child-pin')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;try{const response=await fetch(`/api/children/${form.dataset.childId}/pin`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:form.elements.pin.value})});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'PIN phải gồm 4–12 số.');form.reset();document.querySelector('#pin-result').textContent='Đã cấp lại PIN và đăng xuất các phiên của trẻ.';}catch(error){document.querySelector('#pin-result').textContent=error.message;}finally{button.disabled=false;}});
+document.querySelector('#reset-child-pin')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('[type="submit"]');button.disabled=true;try{const response=await fetch(`/api/children/${form.dataset.childId}/pin`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:form.elements.pin.value})});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'PIN phải gồm 4–12 số.');form.reset();document.querySelector('#pin-result').textContent='Đã cấp lại PIN và đăng xuất các phiên của trẻ.';}catch(error){document.querySelector('#pin-result').textContent=error.message;}finally{button.disabled=false;}});
 
 document.querySelector('#delete-profile')?.addEventListener('submit',async event=>{
-  event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;
+  event.preventDefault();const form=event.currentTarget;const button=form.querySelector('[type="submit"]');button.disabled=true;
   try{const response=await fetch(`/api/children/${form.dataset.childId}`,{method:'DELETE',headers:{'X-Confirm-Delete':form.elements.confirmation.value}});const data=await response.json();if(!response.ok)throw new Error(data.detail);location.href='/';}catch(error){document.querySelector('#delete-result').textContent=error.message;button.disabled=false;}
 });
 document.querySelector('#create-profile')?.addEventListener('submit',async event=>{
-  event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));values.age=Number(values.age);const button=form.querySelector('button');button.disabled=true;
+  event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));values.age=Number(values.age);const button=form.querySelector('[type="submit"]');button.disabled=true;
   try{const response=await fetch('/api/children',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Hãy kiểm tra tên, tuổi và PIN.');location.href='/?child_id='+data.id;}catch(error){document.querySelector('#create-result').textContent=error.message;button.disabled=false;}
 });
 document.querySelector('#add-device')?.addEventListener('submit',async event=>{
-  event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;
+  event.preventDefault();const form=event.currentTarget;const button=form.querySelector('[type="submit"]');button.disabled=true;
   try{const response=await fetch(`/api/children/${form.dataset.childId}/devices`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:form.elements.name.value})});const data=await response.json();if(!response.ok)throw new Error(data.detail);location.href=`/?child_id=${data.child_id}&device_id=${encodeURIComponent(data.id)}`;}catch(error){document.querySelector('#add-device-result').textContent=error.message;button.disabled=false;}
 });
 const deletionList=document.querySelector('#deletion-status');

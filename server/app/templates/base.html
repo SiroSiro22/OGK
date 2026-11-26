@@ -1,39 +1,70 @@
+{% from 'ui.html' import icon %}
+{% set child_mode=(request_view_parent is defined and not request_view_parent) or request.state.role=='child' %}
 <!doctype html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#247c71">
   <title>{% block title %}OGK — Người Bạn Đồng Hành{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
   <link rel="stylesheet" href="/static/auth.css">
+  <link rel="stylesheet" href="/static/playful.css">
   <script>
   const csrfToken={{ request.state.csrf|tojson }};
   const nativeFetch=window.fetch.bind(window);
   window.fetch=(input,options={})=>{if(new URL(input,location.href).origin===location.origin){options.headers=new Headers(options.headers);options.headers.set('X-CSRF-Token',csrfToken);}return nativeFetch(input,options);};
   </script>
 </head>
-<body>
+<body class="{% block body_class %}{{ 'child-page' if child_mode else 'parent-page' }}{% endblock %}">
+  {% include 'icons.html' %}
+  <a class="skip-link" href="#main-content">Đến nội dung chính</a>
   <header class="topbar">
-    <a class="brand" href="/">
-      <span class="brand-mark" aria-hidden="true">☀</span>
-      <span><strong>Người Bạn Đồng Hành</strong><small>Minh bạch • Đồng thuận • An toàn</small></span>
+    <a class="brand" href="{{ '/child-view/' ~ child.id if child_mode and child is defined else '/' }}">
+      <span class="brand-mark">{{ icon('paw') }}</span>
+      <span><strong>Người Bạn Đồng Hành</strong><small>Cùng con lớn lên mỗi ngày</small></span>
     </a>
-    <span class="lab-badge">MVP LAB — chỉ chạy cục bộ</span>
-    {% if request.state.role %}<button id="logout-button" type="button">Đăng xuất</button>{% endif %}
+    <div class="topbar-tools">
+      <button id="motion-toggle" class="motion-control" type="button" data-motion-toggle aria-pressed="false" hidden>{{ icon('pause') }}<span data-motion-label>Tạm dừng hoạt hình</span></button>
+      {% if request.state.role %}{% if request.state.role=='parent' and not child_mode %}<a class="role-chip" href="/account" aria-label="Tài khoản phụ huynh"><span data-parent-name>{{ request.state.display_name }}</span></a>{% else %}<span class="role-chip">{{ 'Góc của trẻ' if child_mode else 'Vận hành' }}</span>{% endif %}<button id="logout-button" class="button topbar-action" type="button">{{ icon('logout') }} Đăng xuất</button>{% endif %}
+    </div>
   </header>
-  <main class="page-shell">
-    {% if request.state.role == 'parent' %}<details class="auth-settings"><summary>Đổi mật khẩu phụ huynh</summary><form id="change-password"><label>Mật khẩu hiện tại<input name="current_password" type="password" autocomplete="current-password" required></label><label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button type="submit">Lưu và đăng xuất các phiên</button><p role="status" id="password-message"></p></form></details>{% endif %}
+  <main class="page-shell" id="main-content">
+    {% if request.state.role=='parent' and not child_mode and child is defined and not auth_page|default(false) %}
+    <nav class="quick-actions" aria-label="Lối tắt quản lý gia đình">
+      <a href="#family-profile-settings" data-open-panel="family-profile-settings">{{ icon('user-plus') }}<span>Thêm hồ sơ<small>Thêm một bạn nhỏ</small></span></a>
+      <a href="#password-settings" data-open-panel="password-settings">{{ icon('key') }}<span>Mật khẩu & PIN<small>Quản lý đăng nhập</small></span></a>
+      <a href="#deletion-settings" data-open-panel="deletion-settings">{{ icon('refresh') }}<span>Theo dõi cache<small>Trạng thái xóa thiết bị</small></span></a>
+      <a href="#profile-delete-settings" data-open-panel="profile-delete-settings" class="quick-danger">{{ icon('trash') }}<span>Xóa dữ liệu<small>Hồ sơ và cache</small></span></a>
+    </nav>
+    {% endif %}
     {% block content %}{% endblock %}
-    {% if child is defined %}<section class="panel" id="shared-report" data-child-id="{{ child.id }}"><h2>Báo cáo 7 ngày</h2><p>Phụ huynh và trẻ xem cùng nguồn dữ liệu, theo giờ Việt Nam.</p><p id="report-status" role="status">Đang tải…</p><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Số phút</th></tr></thead><tbody id="report-days"></tbody></table></div><h3>10 ứng dụng dùng nhiều nhất</h3><ul id="report-apps"></ul></section>{% endif %}
+    {% if child is defined %}<section class="panel shared-report" id="shared-report" data-child-id="{{ child.id }}"><h2>{{ icon('clock') }} Báo cáo 7 ngày</h2><p>Phụ huynh và trẻ xem cùng nguồn dữ liệu, theo giờ Việt Nam.</p><p id="report-status" role="status">Đang tải…</p><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Số phút</th></tr></thead><tbody id="report-days"></tbody></table></div><h3>10 ứng dụng dùng nhiều nhất</h3><ul id="report-apps"></ul></section>{% endif %}
+
+    {% if request.state.role=='parent' and not child_mode and not auth_page|default(false) %}
+    <section class="settings-hub" aria-labelledby="settings-heading">
+      <div class="section-intro"><span class="eyebrow">Dễ tìm, dễ quản lý</span><h2 id="settings-heading">Góc quản lý gia đình</h2><p>Mở từng thẻ để xem cài đặt. Dữ liệu chỉ thay đổi khi bạn bấm xác nhận trong form.</p></div>
+      <div class="settings-grid">
+        <a class="setting-card account-shortcut" href="/account"><span class="setting-icon">{{ icon('heart') }}</span><span><strong>Thông tin phụ huynh</strong><small data-parent-name>{{ request.state.display_name }}</small><small>Họ tên, liên hệ và mã khôi phục tài khoản</small></span>{{ icon('arrow-right') }}</a>
+        <details class="setting-card auth-settings" id="password-settings"><summary><span class="setting-icon">{{ icon('key') }}</span><span><strong>Đổi mật khẩu phụ huynh</strong><small>Bảo vệ tài khoản của gia đình</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="change-password"><label>Mật khẩu hiện tại<input name="current_password" type="password" autocomplete="current-password" required></label><label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button type="submit" class="button primary">Lưu và đăng xuất các phiên</button><p role="status" id="password-message"></p></form></div></details>
+        {% if child is defined %}
+        <details class="setting-card" id="family-profile-settings"><summary><span class="setting-icon peach">{{ icon('user-plus') }}</span><span><strong>Thêm hồ sơ trẻ</strong><small>Mỗi bạn nhỏ có luật và báo cáo riêng</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="create-profile"><label>Tên hồ sơ<input name="name" required maxlength="80" placeholder="Tên gọi của con"></label><label>Tuổi<input name="age" type="number" min="6" max="17" value="11" required></label><label>PIN cho trẻ<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" autocomplete="new-password" required></label><button type="submit" class="button primary">Tạo hồ sơ</button><p id="create-result" role="status"></p></form></div></details>
+        <details class="setting-card" id="pin-settings"><summary><span class="setting-icon lavender">{{ icon('lock') }}</span><span><strong>Cấp lại PIN cho trẻ</strong><small>Giúp con đăng nhập lại khi quên mã</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="reset-child-pin" data-child-id="{{ child.id }}"><label>PIN mới (4–12 số)<input name="pin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4,12}" required></label><button type="submit" class="button primary">Lưu PIN và thu hồi phiên trẻ</button><p id="pin-result" role="status"></p></form></div></details>
+        {% endif %}
+        <details class="setting-card" id="deletion-settings"><summary><span class="setting-icon sky">{{ icon('refresh') }}</span><span><strong>Trạng thái yêu cầu xóa cache</strong><small>Theo dõi thiết bị đã xác nhận hay đang chờ</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><p>Thiết bị offline cần kết nối lại. Chỉ báo hoàn tất sau khi Agent xác nhận.</p><ul id="deletion-status" aria-live="polite"></ul></div></details>
+        {% if child is defined %}
+        <details class="setting-card setting-danger" id="profile-delete-settings"><summary><span class="setting-icon rose">{{ icon('trash') }}</span><span><strong>Xóa hồ sơ và cache</strong><small>Thao tác cần xác nhận, không có nút hoàn tác</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><p>Xóa hồ sơ {{ child.name }}, hoạt động, luật và đăng nhập của trẻ trên server. Agent xóa cache khi nhận lệnh; thiết bị offline sẽ còn ở trạng thái chờ.</p><form id="delete-profile" data-child-id="{{ child.id }}"><label>Nhập mã hồ sơ {{ child.id }} để xác nhận<input name="confirmation" pattern="{{ child.id }}" required autocomplete="off" placeholder="Mã hồ sơ {{ child.id }}"></label><button type="submit" class="button danger">Xóa hồ sơ và yêu cầu xóa cache</button><p id="delete-result" role="status"></p></form></div></details>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+    <footer class="site-footer">{{ icon('heart') }} Minh bạch với con. Đồng hành cùng gia đình. <span>Bản thử nghiệm trong phòng lab</span></footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  {% if child is defined and request.state.role=='parent' %}<section class="page-shell"><details class="panel"><summary>Cấp lại PIN cho trẻ</summary><form id="reset-child-pin" data-child-id="{{ child.id }}"><label>PIN mới (4–12 số)<input name="pin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4,12}" required></label><button type="submit">Lưu PIN và thu hồi phiên trẻ</button><p id="pin-result" role="status"></p></form></details></section>{% endif %}
-  {% if child is defined and request.state.role=='parent' %}<section class="page-shell"><details class="panel"><summary>Thêm hồ sơ trẻ</summary><form id="create-profile"><label>Tên hồ sơ<input name="name" required maxlength="80"></label><label>Tuổi<input name="age" type="number" min="6" max="17" value="11" required></label><label>PIN cho trẻ<input name="pin" type="password" pattern="[0-9]{4,12}" autocomplete="new-password" required></label><button type="submit">Tạo hồ sơ</button><p id="create-result" role="status"></p></form></details></section>{% endif %}
-  {% if request.state.role=='parent' %}<section class="page-shell"><details class="panel"><summary>Trạng thái yêu cầu xóa cache</summary><p>Thiết bị offline cần kết nối lại. Chỉ báo hoàn tất sau ACK.</p><ul id="deletion-status" aria-live="polite"></ul></details></section>{% endif %}
-  {% if child is defined and request.state.role=='parent' %}<section class="page-shell"><details class="panel"><summary>Xóa hồ sơ và dữ liệu</summary><p>Xóa {{ child.name }}, hoạt động, yêu cầu, policy và thông tin đăng nhập của trẻ trên server. Agent sẽ xóa cache khi nhận lệnh; trạng thái chờ sẽ còn hiển thị nếu thiết bị offline.</p><form id="delete-profile" data-child-id="{{ child.id }}"><label>Nhập mã hồ sơ {{ child.id }} để xác nhận<input name="confirmation" pattern="{{ child.id }}" required autocomplete="off"></label><button type="submit" class="button danger">Xóa hồ sơ và yêu cầu xóa cache</button><p id="delete-result" role="status"></p></form></details></section>{% endif %}
   <script src="{{ url_for('static', path='/app.js') }}"></script>
   <script src="{{ url_for('static', path='/requests.js') }}"></script>
+  <script src="{{ url_for('static', path='/ui.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

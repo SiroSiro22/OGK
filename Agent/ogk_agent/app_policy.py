@@ -42,7 +42,7 @@ class ApplicationController:
         self.previewed=set()
         self.completed=set()
 
-    def tick(self,snapshots,rules,now,*,username,valid,visible,enabled,notify,terminate,record):
+    def tick(self,snapshots,rules,now,*,username,valid,visible,enabled,notify,terminate,record,updated_by='Phụ huynh'):
         current={}
         for snapshot in snapshots:
             if not valid or not visible or not username or snapshot.username.casefold()!=username.casefold() or protected(snapshot): continue
@@ -51,7 +51,7 @@ class ApplicationController:
             key=(snapshot.pid,snapshot.created,snapshot.sha256,rule['reason'])
             current[key]=self.pending.get(key,now)
             if key not in self.pending:
-                notify(f"Ứng dụng {snapshot.name}: {rule['reason']} · Người đặt: parent@ogk.local · {'đóng sau 5 giây' if enabled else 'preview, chưa đóng ứng dụng'}")
+                notify(f"Ứng dụng {snapshot.name}: {rule['reason']} · Người đặt: {updated_by} · {'đóng sau 5 giây' if enabled else 'preview, chưa đóng ứng dụng'}")
             if not enabled:
                 if key not in self.previewed:
                     record('policy_notice',snapshot.name);self.previewed.add(key)

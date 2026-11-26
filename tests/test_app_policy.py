@@ -30,8 +30,8 @@ def test_allow_wins_hash_and_name_not_used():
 
 def test_preview_notice_once_without_termination():
     controller=ApplicationController()
-    messages,calls,events=drive(controller,[SNAP],0)
-    assert messages and 'parent@ogk.local' in messages[0]
+    messages,calls,events=drive(controller,[SNAP],0,updated_by='alice@example.com')
+    assert messages and 'alice@example.com' in messages[0]
     assert not calls and events==[('policy_notice','renamed.exe')]
     messages,calls,events=drive(controller,[SNAP],10)
     assert not messages and not calls and not events

@@ -1,0 +1,43 @@
+{% macro icon(name, extra='') -%}<svg class="ui-icon {{ extra }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-{{ name }}"></use></svg>{%- endmacro %}
+
+{% macro pet(kind='cat') -%}
+<svg class="pet-svg pet-{{ kind }}" viewBox="0 0 200 190" aria-hidden="true" focusable="false">
+  <ellipse cx="101" cy="174" rx="58" ry="9" fill="#3c6870" opacity=".10"/>
+  <g class="pet-float" stroke="#654a44" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+  {% if kind=='cat' %}
+    <path class="pet-tail" d="M135 147c45 6 49-32 28-39-13-4-18 10-9 16" fill="none" stroke="#efaa76" stroke-width="15"/>
+    <ellipse cx="99" cy="135" rx="43" ry="35" fill="#ffc895"/>
+    <ellipse cx="99" cy="140" rx="22" ry="23" fill="#fff0d9" stroke="none"/>
+    <path d="m51 70 4-46 33 24m29 0 30-24 4 47" fill="#ffc895"/>
+    <path d="m62 51 1-14 15 13m48 0 14-13 2 16" fill="#f2a2a2" stroke="none"/>
+    <path d="M52 67c9-22 86-23 96 0 23 49-7 59-47 59S29 110 52 67Z" fill="#ffd2a3"/>
+    <path d="m85 48 2 13m14-15v13m14-12-2 13" stroke="#e6a16a" stroke-width="5"/>
+    <g class="pet-eyes" fill="#654a44" stroke="none"><ellipse cx="77" cy="84" rx="4" ry="6"/><ellipse cx="123" cy="84" rx="4" ry="6"/></g>
+    <g fill="#f7aba0" stroke="none"><ellipse cx="62" cy="99" rx="10" ry="5"/><ellipse cx="138" cy="99" rx="10" ry="5"/></g>
+    <path d="m95 96 5 4 5-4Z" fill="#e88e92" stroke="#e88e92"/>
+    <path d="M100 101v5m0 0c-4 7-10 3-11 1m11-1c4 7 10 3 11 1" fill="none"/>
+    <path d="m55 91-18-4m18 12-21 2m111-10 18-4m-18 12 21 2" fill="none" stroke-width="2.5"/>
+    <ellipse cx="76" cy="164" rx="18" ry="9" fill="#ffc895"/><ellipse cx="122" cy="164" rx="18" ry="9" fill="#ffc895"/>
+    <path class="pet-wave" d="M133 135q17-31 26-12t-23 27" fill="#ffc895"/>
+    <path d="M82 125q18 11 36 0" fill="none" stroke="#57a89c" stroke-width="8"/><circle cx="100" cy="131" r="6" fill="#f9d570" stroke="#c9a23e" stroke-width="2"/>
+  {% else %}
+    <path class="pet-tail" d="M137 148c37-6 43-35 29-35-10 1-6 17-27 16" fill="none" stroke="#d69968" stroke-width="13"/>
+    <ellipse cx="101" cy="139" rx="42" ry="33" fill="#ffe2b2"/>
+    <ellipse cx="101" cy="144" rx="22" ry="22" fill="#fff6e4" stroke="none"/>
+    <ellipse cx="100" cy="78" rx="51" ry="45" fill="#ffe2b2"/>
+    <path class="pet-ear" d="M59 43C23 37 24 96 43 104c15 4 23-42 16-61Z" fill="#bb815f"/>
+    <path d="M143 43c35-6 36 53 17 61-15 4-24-42-17-61Z" fill="#bb815f"/>
+    <path d="M113 38c-13 13-7 43 14 43 18-5 22-28 9-37" fill="#dbaa7e" stroke="none"/>
+    <g class="pet-eyes" fill="#654a44" stroke="none"><ellipse cx="78" cy="79" rx="4" ry="6"/><ellipse cx="123" cy="79" rx="4" ry="6"/></g>
+    <ellipse cx="100" cy="99" rx="29" ry="19" fill="#fff3da" stroke="none"/>
+    <path d="M92 92q8-7 16 0 1 7-8 10-9-3-8-10Z" fill="#654a44"/>
+    <path d="M100 103v5m0 0q-9 8-15 0m15 0q9 8 15 0" fill="none"/>
+    <path d="M96 113q5 6 11 0v7c-3 8-11 7-11 0Z" fill="#eea2a6" stroke="none"/>
+    <ellipse cx="63" cy="96" rx="8" ry="4" fill="#f3b5a4" stroke="none"/>
+    <ellipse cx="76" cy="165" rx="18" ry="9" fill="#ffe2b2"/><ellipse cx="124" cy="165" rx="18" ry="9" fill="#ffe2b2"/>
+    <path class="pet-wave" d="M135 135q18-31 27-11t-24 27" fill="#ffe2b2"/>
+    <path d="M79 122q22 12 44 0" fill="none" stroke="#b3a0d7" stroke-width="8"/><path d="m101 126 6 6-6 7-6-7Z" fill="#f9d570" stroke="#c9a23e" stroke-width="2"/>
+  {% endif %}
+  </g>
+</svg>
+{%- endmacro %}

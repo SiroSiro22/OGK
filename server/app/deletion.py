@@ -18,7 +18,7 @@ def install_deletion(app,get_db):
 
     @app.post('/api/children',status_code=201)
     def create_profile(payload:ChildCreate,db=Depends(get_db)):
-        child=Child(name=payload.name,age=payload.age);db.add(child);db.flush()
+        child=Child(name=payload.name,age=payload.age,parent_identity=db.info.get('identity') or 'parent@ogk.local');db.add(child);db.flush()
         device=Device(id='device-'+secrets.token_hex(12),child_id=child.id,name='Máy lab của '+payload.name,token_hash='')
         db.add_all([device,Policy(child_id=child.id),LoginAccount(identity=f'child:{child.id}',password_hash=password_hash(payload.pin))])
         db.add(AuditLog(actor='parent@ogk.local',action='profile_created',entity='child',entity_id=str(child.id),new_value_json=json.dumps({'name':child.name,'age':child.age})))
@@ -69,7 +69,7 @@ def install_deletion(app,get_db):
         receipts=[]
         for device in devices:
             db.refresh(device)
-            receipt=DataDeletion(id=secrets.token_urlsafe(24),device_id=device.id,token_hash=device.deletion_token_hash or device.token_hash)
+            receipt=DataDeletion(id=secrets.token_urlsafe(24),device_id=device.id,owner_identity=child.parent_identity,token_hash=device.deletion_token_hash or device.token_hash)
             db.add(receipt);receipts.append(receipt.id)
         db.delete(child)
         db.commit()

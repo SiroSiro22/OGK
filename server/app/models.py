@@ -25,6 +25,7 @@ class AppSetting(Base):
 class DataDeletion(Base):
     __tablename__='data_deletions'
     id: Mapped[str]=mapped_column(String(64),primary_key=True)
+    owner_identity: Mapped[str]=mapped_column(String(254),default='parent@ogk.local',index=True)
     device_id: Mapped[str]=mapped_column(String(64),index=True)
     token_hash: Mapped[str]=mapped_column(String(64))
     requested_at: Mapped[datetime]=mapped_column(DateTime,default=utc_now)
@@ -45,6 +46,17 @@ class LoginAccount(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
 
 
+class ParentProfile(Base):
+    __tablename__='parent_profiles'
+    identity: Mapped[str]=mapped_column(ForeignKey('login_accounts.identity'),primary_key=True)
+    full_name: Mapped[str]=mapped_column(EncryptedText('parent_profiles.full_name'))
+    phone: Mapped[str]=mapped_column(EncryptedText('parent_profiles.phone'),default='')
+    relationship: Mapped[str]=mapped_column(String(16),default='guardian')
+    recovery_hash: Mapped[str]=mapped_column(String(64),default='')
+    created_at: Mapped[datetime]=mapped_column(DateTime,default=utc_now)
+    consented_at: Mapped[datetime|None]=mapped_column(DateTime,nullable=True)
+
+
 class PairingCode(Base):
     __tablename__ = 'pairing_codes'
     code_hash: Mapped[str] = mapped_column(String(64),primary_key=True)
@@ -57,6 +69,7 @@ class WebSession(Base):
     __tablename__ = "web_sessions"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     role: Mapped[str] = mapped_column(String(16))
+    identity: Mapped[str] = mapped_column(String(254),default='')
     child_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
 
@@ -73,6 +86,7 @@ class Child(Base):
     __tablename__ = "children"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    parent_identity: Mapped[str] = mapped_column(String(254),default='parent@ogk.local',index=True)
     name: Mapped[str] = mapped_column(EncryptedText('children.name'))
     age: Mapped[int] = mapped_column(Integer, default=11)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -120,6 +134,7 @@ class Policy(Base):
     __tablename__ = "policies"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    updated_by: Mapped[str] = mapped_column(String(254),default='parent@ogk.local')
     child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), unique=True, index=True)
     daily_limit_minutes: Mapped[int] = mapped_column(Integer, default=120)
     weekend_limit_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -191,6 +206,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    owner_identity: Mapped[str] = mapped_column(String(254),default='parent@ogk.local',index=True)
     actor: Mapped[str] = mapped_column(EncryptedText('audit_logs.actor'))
     source_ip: Mapped[str] = mapped_column(EncryptedText('audit_logs.source_ip'),default='local-operator')
     action: Mapped[str] = mapped_column(String(80))

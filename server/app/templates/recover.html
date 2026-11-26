@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block body_class %}login-page{% endblock %}
+{% block title %}Khôi phục mật khẩu — OGK{% endblock %}
+{% block content %}
+<section class="panel recovery-panel"><span class="eyebrow">{{ icon('key') }} Lấy lại quyền truy cập</span><h1>Quên mật khẩu?</h1><p>Dùng email và mã khôi phục đã lưu khi đăng ký. Mã cũ hết hiệu lực sau khi dùng; hệ thống cấp một mã mới để bạn lưu lại.</p>
+<form id="recover-form"><label>Email tài khoản<input name="email" type="email" autocomplete="username" required maxlength="254"></label><label>Mã khôi phục<input name="recovery_code" autocomplete="off" maxlength="64" required placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX"></label><label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label>Nhập lại mật khẩu<input name="password_confirm" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button type="submit" class="button primary auth-wide">Đặt lại mật khẩu</button><p class="form-status" id="recover-message" role="status" aria-live="polite"></p></form>
+<section class="auth-success" id="auth-success" hidden><h2>Đã đặt lại mật khẩu</h2><p id="auth-success-message">Các phiên đăng nhập cũ đã bị thu hồi. Hãy lưu mã mới trước khi rời trang.</p><code class="recovery-code" data-recovery-code></code><button type="button" data-copy-recovery>Sao chép mã khôi phục mới</button><a class="button primary auth-wide" href="/login">Đăng nhập lại</a></section>
+<p class="auth-links"><a href="/login">Về trang đăng nhập</a></p><p class="muted">Nếu mất cả mật khẩu và mã, hãy nhờ người vận hành lab hỗ trợ khôi phục. Không thể đặt lại chỉ bằng việc biết email. Trẻ quên PIN cần nhờ phụ huynh cấp lại.</p></section>
+{% endblock %}
+{% block scripts %}<script src="/static/account.js"></script>{% endblock %}

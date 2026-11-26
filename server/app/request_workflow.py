@@ -149,6 +149,7 @@ def install_requests(app,get_db,get_child_or_404,today_key,write_audit,record_se
         elif target_of(item)=='application':resolution=apply_application_exception(policy,item,payload.application_sha256)
         else:raise HTTPException(422,'Yêu cầu cũ không xác định được loại đối tượng. Hãy phản hồi hoặc tạo lại yêu cầu với tên miền/tệp .exe hợp lệ.')
         if resolution['changed']:
+            policy.updated_by=db.info.get('identity') or 'parent@ogk.local'
             policy.version+=1;policy.updated_at=utc_now()
             write_audit(db,actor='parent@ogk.local',action='resolve_request_policy',entity='policy',entity_id=policy.id,old_value=before,new_value=policy_payload(policy))
             record_server_event(db,item.child_id,'override_granted','server-decision-'+str(item.id))

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
 {% block content %}
-<section class="panel"><h1>Chưa có hồ sơ trẻ</h1><p>Hồ sơ đã xóa sẽ không tự được tạo lại. Bạn có thể tạo hồ sơ mới và ghép lại Agent.</p>
+<section class="panel"><span class="eyebrow">{{ icon('user-plus') }} Bước đầu tiên của gia đình</span><h1>Chưa có hồ sơ trẻ</h1><p>Chào {{ request.state.display_name }}, hãy tạo hồ sơ riêng cho con và cấp một PIN để con đăng nhập. Hồ sơ đã xóa sẽ không tự được tạo lại.</p>
 <form id="create-profile"><label>Tên hồ sơ<input name="name" required maxlength="80"></label><label>Tuổi<input name="age" type="number" min="6" max="17" value="11" required></label><label>PIN cho trẻ<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" autocomplete="new-password" required></label><button type="submit">Tạo hồ sơ mới</button><p id="create-result" role="status"></p></form></section>
 {% endblock %}

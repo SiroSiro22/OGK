@@ -66,7 +66,7 @@ def policy_payload(policy: Policy) -> dict:
     return {
         "id": policy.id,
         "version": policy.version,
-        "updated_by": "parent@ogk.local",
+        "updated_by": policy.updated_by,
         "child_id": policy.child_id,
         "daily_limit_minutes": policy.daily_limit_minutes,
         "weekend_limit_minutes": policy.weekend_limit_minutes if policy.weekend_limit_minutes is not None else policy.daily_limit_minutes,
@@ -243,7 +243,8 @@ def create_app(
 
     def get_db(request: Request):
         db = request.app.state.SessionLocal()
-        db.info.update(role=getattr(request.state,'role',None),child_id=getattr(request.state,'child_id',None))
+        if not request.url.path.startswith('/api/agent/'):
+            db.info.update(role=getattr(request.state,'role',None),child_id=getattr(request.state,'child_id',None),identity=getattr(request.state,'identity',''),parent_identity=getattr(request.state,'parent_identity',''))
         try:
             yield db
         finally:
@@ -419,6 +420,7 @@ def create_app(
         if payload.expected_version is not None and payload.expected_version!=policy.version:
             raise HTTPException(409,'Luật đã thay đổi sau khi mở trang. Tải bản mới trước khi lưu để không ghi đè quyết định vừa duyệt.')
         old = policy_payload(policy)
+        policy.updated_by=db.info.get('identity') or 'parent@ogk.local'
         policy.daily_limit_minutes = payload.daily_limit_minutes
         options=json.loads(policy.dns_options_json or '{}')
         if payload.safe_search is not None: options['safe_search']=payload.safe_search

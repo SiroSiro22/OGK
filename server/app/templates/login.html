@@ -1,17 +1,36 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon,pet %}
+{% block body_class %}login-page{% endblock %}
 {% block content %}
-<div class="auth-layout"><aside class="auth-story"><h1>Cùng con xây dựng<br>thói quen số lành mạnh.</h1><p>Thỏa thuận thời gian, lắng nghe hai chiều và tôn trọng riêng tư.</p><p>Học tập · Nghỉ ngơi · Cân bằng</p></aside>
-<section class="auth-panel"><h2>Chào mừng trở lại</h2><p>Chọn góc nhìn để tiếp tục.</p>
-<form id="login-form"><label>Đăng nhập với vai trò<select name="role" id="login-role"><option value="parent">Phụ huynh</option><option value="child">Trẻ</option><option value="admin">Quản trị vận hành</option></select></label>
-<label id="email-field">Email<input type="email" name="email" autocomplete="username" placeholder="parent@ogk.local" required></label>
-<label id="child-field" hidden>Mã hồ sơ trẻ<input type="number" name="child_id" min="1" value="1"></label>
-<label>Mật khẩu / PIN<input id="login-password" type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
-<button type="button" id="toggle-password" aria-label="Hiện mật khẩu">Hiện mật khẩu</button><button type="submit">Đăng nhập</button><p id="login-message" role="status" aria-live="polite"></p></form>
-<p>Sau 5 lần sai, đăng nhập tạm khóa 15 phút.</p></section></div>
+<div class="auth-layout">
+  <aside class="auth-story">
+    <span class="eyebrow">{{ icon('heart') }} Học vui, nghỉ khỏe</span>
+    <h1>Một người bạn nhỏ.<br>Một ngày cân bằng.</h1>
+    <p>Cùng Mèo Mây và Cún Nắng học tập, nghỉ ngơi và chia sẻ với gia đình.</p>
+    <div class="pet-parade" aria-label="Mèo Mây và Cún Nắng hoạt hình"><div>{{ pet('cat') }}<span>Mèo Mây</span></div><div>{{ pet('dog') }}<span>Cún Nắng</span></div></div>
+    <div class="story-promises"><span>{{ icon('shield') }} Tôn trọng riêng tư</span><span>{{ icon('message') }} Luôn lắng nghe con</span></div>
+  </aside>
+  <section class="auth-panel" aria-labelledby="login-title">
+    <span class="login-emblem">{{ icon('paw') }}</span>
+    <h2 id="login-title">Chào mừng trở lại!</h2>
+    <p>Chọn góc nhìn của bạn để bắt đầu nhé.</p>
+    <form id="login-form">
+      <label for="login-role">Đăng nhập với vai trò</label>
+      <select name="role" id="login-role"><option value="parent">Phụ huynh</option><option value="child">Trẻ</option><option value="admin">Quản trị vận hành</option></select>
+      <div id="email-field"><label for="login-email">Email</label><input id="login-email" type="email" name="email" autocomplete="username" placeholder="parent@ogk.local" required></div>
+      <div id="child-field" hidden><label for="login-child-id">Mã hồ sơ trẻ</label><input id="login-child-id" type="number" name="child_id" min="1" value="1" disabled><small>Mã hồ sơ do phụ huynh cung cấp.</small></div>
+      <label for="login-password">Mật khẩu / PIN</label>
+      <div class="password-control"><input id="login-password" type="password" name="password" autocomplete="current-password" maxlength="128" required><button type="button" id="toggle-password" class="password-toggle" data-toggle-password="login-password" aria-controls="login-password" aria-label="Hiện mật khẩu" aria-pressed="false">{{ icon('eye') }}<span data-password-label>Hiện</span></button></div>
+      <button type="submit" class="button primary login-submit">{{ icon('login') }} Đăng nhập <span class="login-arrow">{{ icon('arrow-right') }}</span></button>
+      <p id="login-message" class="form-status" role="status" aria-live="polite"></p>
+    </form>
+    <div class="auth-links" data-parent-login-links><p>Chưa có tài khoản? <a href="/register">Đăng ký phụ huynh</a></p><a href="/forgot-password">Quên mật khẩu?</a></div><p class="signup-note" data-child-login-help hidden>Con dùng mã hồ sơ và PIN do phụ huynh cấp. Nếu quên PIN, nhờ phụ huynh cấp lại nhé.</p>
+    <p class="login-safety">{{ icon('shield') }} Sau 5 lần sai, đăng nhập tạm khóa 15 phút.</p>
+  </section>
+</div>
 {% endblock %}
 {% block scripts %}<script>
 const form=document.querySelector('#login-form');
-document.querySelector('#login-role').addEventListener('change',event=>{const child=event.target.value==='child';document.querySelector('#email-field').hidden=child;document.querySelector('#child-field').hidden=!child;form.elements.email.required=!child;});
-document.querySelector('#toggle-password').addEventListener('click',event=>{const input=document.querySelector('#login-password');const show=input.type==='password';input.type=show?'text':'password';event.target.textContent=show?'Ẩn mật khẩu':'Hiện mật khẩu';event.target.setAttribute('aria-label',event.target.textContent);});
+document.querySelector('#login-role').addEventListener('change',event=>{const child=event.target.value==='child';document.querySelector('#email-field').hidden=child;document.querySelector('#child-field').hidden=!child;form.elements.email.required=!child;form.elements.email.disabled=child;form.elements.child_id.disabled=!child;form.elements.email.placeholder=event.target.value==='admin'?'admin@ogk.local':'parent@ogk.local';form.elements.password.inputMode=child?'numeric':'';document.querySelector('#login-message').textContent='';document.querySelector('[data-parent-login-links]').hidden=child;document.querySelector('[data-child-login-help]').hidden=!child;});
 form.addEventListener('submit',async event=>{event.preventDefault();const button=form.querySelector('[type="submit"]');const msg=document.querySelector('#login-message');button.disabled=true;msg.textContent='Đang đăng nhập…';try{const response=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});const data=await response.json();if(!response.ok)throw new Error(data.detail);location.href=data.redirect;}catch(error){msg.textContent=error.message;}finally{button.disabled=false;}});
 </script>{% endblock %}

@@ -2,7 +2,7 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-Bản tích hợp lab đã có 130 test đạt ngày 26/11/2026. Có chế độ foreground và bộ cài Service SYSTEM + tray tách quyền qua IPC. Chưa xác nhận nghiệm thu toàn bộ: cài/chạy SCM thật, đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab.
+Bản tích hợp lab đã có 138 test đạt ngày 26/11/2026. Có chế độ foreground và bộ cài Service SYSTEM + tray tách quyền qua IPC. Chưa xác nhận nghiệm thu toàn bộ: cài/chạy SCM thật, đo thời gian một giờ, khóa/ứng dụng/DNS thực và triển khai hai máy Windows vẫn cần lab.
 
 ## Cài hoặc cập nhật
 
@@ -33,6 +33,10 @@ Mở [trang đăng nhập](http://127.0.0.1:8000/login). Tài khoản khởi t�
 | Quản trị kỹ thuật | admin@ogk.local | System-Admin-Lab-123 |
 
 Chọn đúng vai trò khi đăng nhập. Giá trị trên chỉ áp dụng lần tạo tài khoản; không ghi đè mật khẩu đã đổi. Có thể cấu hình trước lần đầu bằng `OGK_ADMIN_PASSWORD` (phụ huynh), `OGK_SYSTEM_ADMIN_PASSWORD` và `OGK_CHILD_PIN`.
+
+Để dùng tài khoản riêng, chọn **Đăng ký phụ huynh** tại trang đăng nhập hoặc mở [trang đăng ký](http://127.0.0.1:8000/register). Nhập họ tên, email, số điện thoại tùy chọn, vai trò cha/mẹ/người giám hộ, mật khẩu ít nhất 10 ký tự và xác nhận. Đọc bản kê dữ liệu rồi xác nhận đồng thuận. Lưu mã khôi phục được hiển thị một lần, sau đó đăng nhập bằng email vừa đăng ký. Tài khoản mới chưa có trẻ; tạo hồ sơ đầu tiên, cấp PIN và ghép Agent với thiết bị của hồ sơ đó. Agent demo mặc định vẫn thuộc tài khoản demo, không tự chuyển sang gia đình mới.
+
+Trong **Thông tin phụ huynh** (`/account`), bạn có thể sửa họ tên/điện thoại/vai trò, đổi mật khẩu và tạo mã khôi phục mới bằng mật khẩu hiện tại. **Quên mật khẩu?** dùng email cùng mã đã lưu; mã dùng một lần, hệ thống trả mã mới và thu hồi các phiên của đúng tài khoản. Bản lab chưa có gửi email/SMS hoặc xác minh địa chỉ email; không thể đặt lại mật khẩu chỉ bằng việc biết email. Trẻ không tự đăng ký; dùng mã hồ sơ và PIN phụ huynh cấp.
 
 Cửa sổ thứ hai:
 
@@ -69,12 +73,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check-lab.ps1
 5. Lệnh thiết bị gồm khóa, gỡ cờ khóa thủ công và cộng 15 phút. Mỗi lệnh có lý do, TTL hai phút, chữ ký, mã chống trùng và trạng thái ACK. Cộng giờ chỉ cộng một lần; gỡ cờ khóa không tự đăng nhập Windows hoặc bỏ qua quota/lịch.
 6. Dashboard cho đổi mật khẩu, cấp lại PIN trẻ, tải báo cáo JSON (hồ sơ/policy/tổng hợp 7 ngày) và xóa hồ sơ có xác nhận. Xem [xóa dữ liệu](report/data-deletion.md).
 
-Admin chỉ xem số liệu vận hành tổng hợp tại /admin và đổi mật khẩu của mình; không đọc dữ liệu hồ sơ. Hệ thống phục vụ một gia đình có nhiều trẻ/thiết bị, chưa có nhiều gia đình với ownership riêng.
+Admin chỉ xem số liệu vận hành tổng hợp tại /admin và đổi mật khẩu của mình; không đọc dữ liệu hồ sơ. Mỗi phụ huynh sở hữu một gia đình với nhiều trẻ/thiết bị. Dashboard, luật, báo cáo, yêu cầu, lệnh thiết bị, audit và trạng thái xóa đều giới hạn theo gia đình; tài khoản mới không thấy hồ sơ demo. Dữ liệu trước nâng cấp vẫn thuộc `parent@ogk.local`. Chưa có mời phụ huynh thứ hai cùng quản lý một gia đình hoặc tự xóa tài khoản phụ huynh.
+
+Góc trẻ có lời chào **“Chào bé {tên}, hôm nay con còn {số phút} phút”**, icon dấu chân và hai bạn Mèo Mây/Cún Nắng chuyển động. Có nút chọn bạn, chào và tạm dừng hoạt hình; tôn trọng chế độ giảm chuyển động của thiết bị. Nút hiện/ẩn mật khẩu, lối tắt thêm hồ sơ, quản lý PIN, theo dõi cache và xóa dữ liệu nổi bật hơn. Font hệ thống và SVG/CSS nội bộ, không tải font/hình từ bên ngoài.
 
 Nếu quên mật khẩu/PIN, dừng server và dùng quyền truy cập cục bộ vào thư mục dữ liệu:
 
 ~~~powershell
 .\.venv\Scripts\python.exe -m server.app.reset_credentials --role parent
+.\.venv\Scripts\python.exe -m server.app.reset_credentials --role parent --email ban@example.com
 .\.venv\Scripts\python.exe -m server.app.reset_credentials --role admin
 .\.venv\Scripts\python.exe -m server.app.reset_credentials --role child --child-id 1
 ~~~
@@ -153,7 +160,7 @@ Miễn chặn cố định có tongdai111.vn và school.example (placeholder lab
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-130 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bổ sung test IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng.
+138 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
 
 Kiểm tra dependency ngày 25/11/2026 bằng pip-audit: không thấy lỗ hổng đã công bố trong requirements tại thời điểm kiểm tra. Đã xem dashboard desktop và trang trẻ ở viewport 390px, lưu lịch 336 ô và tải báo cáo trên DB demo tạm; chữ tiếng Việt rõ, không thấy lỗi console hoặc tràn ngang toàn trang.
 

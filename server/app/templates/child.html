@@ -1,13 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Góc nhìn của {{ child.name }} — OGK{% endblock %}
+{% block body_class %}child-page{% endblock %}
 {% block content %}
 <section class="hero child-hero">
   <div>
-    <span class="eyebrow">Máy của trẻ · Agent công khai</span>
-    <h1>Chào {{ child.name }}, hôm nay con còn <em data-live-remaining>{{ remaining_minutes }} phút</em></h1>
+    <span class="eyebrow">{{ icon('star') }} Một ngày thật cân bằng</span>
+    {% set greeting_name=child.name[3:] if child.name.lower().startswith('bé ') else child.name %}
+    <h1><span class="greeting-icon">{{ icon('paw') }}</span> Chào bé {{ greeting_name }}, hôm nay con còn <em data-live-remaining>{{ remaining_minutes }} phút</em></h1>
     <p>Đã dùng <span data-live-used>{{ used_minutes }} phút</span> / <span id="child-effective-limit">{{ policy.effective_limit_minutes }}</span> phút. Con luôn có thể xem luật và gửi yêu cầu.</p>
+    <div class="hero-actions"><a class="button primary" href="#child-request-form">{{ icon('message') }} Con muốn gửi lời nhắn</a>{% if request.state.role=='parent' %}<a class="button secondary" href="/">{{ icon('home') }} Về màn hình phụ huynh</a>{% endif %}</div>
   </div>
-  <a class="button secondary" href="/">Về màn hình phụ huynh</a>
+  {% include 'pet-friends.html' %}
 </section>
 
 <section class="child-grid">
@@ -48,7 +51,7 @@
   <p>SafeSearch: {{ 'Bật' if policy.safe_search else 'Tắt' }}. Miền luôn được phép được ưu tiên trước luật hạn chế, gồm cả miền con.</p>
   <p>Miễn chặn cố định: {{ policy.permanent_safe_domains | join(', ') }}.</p>
   <details><summary>Luật nhóm miền</summary>{% for category,action in policy.category_actions.items() %}<p>{{ category }}: {{ 'Cho phép' if action=='allow' else 'Hạn chế' }}</p>{% endfor %}</details>
-  <h2>Luật ứng dụng theo nội dung file</h2>{% for rule in policy.application_rules %}<details><summary>{{ rule.name }} · {{ 'Cho phép' if rule.action=='allow' else 'Hạn chế' }}</summary><p>{{ rule.reason }} · Người đặt: parent@ogk.local</p><p>SHA-256: <code style="overflow-wrap:anywhere">{{ rule.sha256 }}</code></p></details>{% else %}<p>Chưa có luật ứng dụng theo SHA-256.</p>{% endfor %}
+  <h2>Luật ứng dụng theo nội dung file</h2>{% for rule in policy.application_rules %}<details><summary>{{ rule.name }} · {{ 'Cho phép' if rule.action=='allow' else 'Hạn chế' }}</summary><p>{{ rule.reason }} · Người đặt: {{ policy.updated_by }}</p><p>SHA-256: <code style="overflow-wrap:anywhere">{{ rule.sha256 }}</code></p></details>{% else %}<p>Chưa có luật ứng dụng theo SHA-256.</p>{% endfor %}
   <div class="panel-heading"><div><span class="eyebrow">Luật đang áp dụng</span><h2>Giải thích rõ ràng</h2></div></div>
   <div class="rules-grid">
     <div><h3>Ứng dụng bị giới hạn</h3>{% for item in policy.blocked_apps %}<span class="chip">{{ item }}</span>{% else %}<span class="muted">Không có</span>{% endfor %}</div>
