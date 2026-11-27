@@ -94,9 +94,9 @@ def install_auth(app, templates):
                         return JSONResponse({"detail":"Cần đăng nhập"}, status_code=401)
                     return RedirectResponse("/login", status_code=303)
                 if session.role == "child":
-                    match = re.fullmatch(r"/child-view/(\d+)|/api/children/(\d+)/(requests|report)", path)
+                    match = re.fullmatch(r"/child-view/(\d+)|/api/children/(\d+)/(requests|report|time-status)", path)
                     allowed = bool(match and int(match.group(1) or match.group(2)) == session.child_id)
-                    if match and match.group(3)=='report' and request.method!='GET': allowed=False
+                    if match and match.group(3) in ('report','time-status') and request.method!='GET': allowed=False
                     if path != "/auth/logout" and not allowed:
                         return JSONResponse({"detail":"Không có quyền truy cập"}, status_code=403)
                 if session.role=='admin' and path not in ('/admin','/auth/logout','/auth/change-password'):

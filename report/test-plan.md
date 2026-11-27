@@ -8,7 +8,7 @@ Từ thư mục gốc chạy:
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-Ngày 26/11/2026: 194 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
+Ngày 27/11/2026: 201 test đạt, một cảnh báo deprecation TestClient/httpx. Test dùng DB tạm, adapter giả và DNS upstream giả; không khóa hoặc đóng ứng dụng thật, không đổi DNS adapter.
 
 Phạm vi: auth/role/CSRF/throttle; policy/weekly slots/UTC+7; active-time, idle/lock/gián đoạn và counter/grace/rollback qua restart; HMAC/version/offline; app hash và DNS; event bảy trường/idempotency; retention/xóa/ACK; AES-GCM/DPAPI/tamper; TLS/pinning trước credential; access/refresh/replay; WSS/command ACK; nhiều hồ sơ/thiết bị; admin, khôi phục và export.
 
@@ -18,7 +18,7 @@ Các test workflow mới bao gồm chuẩn hóa/miền dài, ngoại lệ DNS th
 
 ## Lab Windows bắt buộc trước khi nghiệm thu
 
-Đã có lượt smoke test trực tiếp trên máy hiện tại theo yêu cầu người dùng, gồm một lần khóa có xác nhận, adapter đóng ứng dụng mẫu, Agent foreground/policy/report và DNS port 53. Xem host-acceptance-2026-11-26.md; lượt này chưa thay các phép đo đầy đủ bên dưới. Service SYSTEM vẫn chưa cài, chưa có tài khoản Windows lab tiêu chuẩn dành riêng.
+Đã có lượt smoke test trực tiếp trên máy hiện tại theo yêu cầu người dùng, gồm một lần khóa có xác nhận, adapter đóng ứng dụng mẫu, Agent foreground/policy/report và DNS port 53. Xem host-acceptance-2026-11-26.md; lượt này chưa thay các phép đo đầy đủ bên dưới. Service SYSTEM vẫn chưa cài; tài khoản Windows lab OGKLab đã được tạo, chưa có kết quả nghiệm thu phiên Service/tray dưới tài khoản đó.
 
 Chuẩn bị thư mục bằng chứng bằng `powershell -ExecutionPolicy Bypass -File .\scripts\prepare-acceptance.ps1`. Script chỉ đọc môi trường và tạo `preflight.json`/`acceptance.json`; giữ nguyên 21 ca NOT_RUN và tổng thể NOT_ACCEPTED. Mỗi lần tạo thư mục mới, không ghi đè bằng chứng cũ. Mẫu đo cần điền số liệu và evidence sau khi thực hiện, không dùng kết quả prepare làm bằng chứng đã chạy.
 

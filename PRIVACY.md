@@ -89,3 +89,7 @@ Agent dừng thu thập/enforcement, xóa queue/policy/counter/credential; chỉ
 
 secure_delete/checkpoint/VACUUM hỗ trợ xóa logic SQLite, không bảo đảm tẩy SSD, backup hoặc snapshot. Cần nghiệm thu online/offline thật và quy trình đồng thuận, sự cố, backup/restore trước triển khai ngoài lab.
 
+## Đồng hồ giao diện
+
+Endpoint thời gian yêu cầu đăng nhập, giới hạn theo gia đình và hồ sơ của trẻ; chỉ trả số giây/quota, số thiết bị hoạt động và trạng thái đồng bộ. Trình duyệt không ghi nhận sử dụng từ lượt mở trang hoặc thao tác nút. Ước tính hiển thị không thay bộ đếm hoặc quyết định thực thi của Agent; không phát sinh analytics hoặc yêu cầu tới bên thứ ba.
+

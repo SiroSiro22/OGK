@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
   <link rel="stylesheet" href="/static/auth.css">
   <link rel="stylesheet" href="/static/playful.css">
+  <link rel="stylesheet" href="/static/interactions.css">
   <script>
   const csrfToken={{ request.state.csrf|tojson }};
   const nativeFetch=window.fetch.bind(window);
@@ -19,6 +20,7 @@
   </script>
 </head>
 <body class="{% block body_class %}{{ 'child-page' if child_mode else 'parent-page' }}{% endblock %}">
+  <div class="reading-progress" aria-hidden="true"><span id="reading-progress-fill"></span></div>
   {% include 'icons.html' %}
   <a class="skip-link" href="#main-content">Đến nội dung chính</a>
   <header class="topbar">
@@ -64,6 +66,8 @@
     <footer class="site-footer">{{ icon('heart') }} Minh bạch với con. Đồng hành cùng gia đình. <span>Bản thử nghiệm trong phòng lab</span></footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <button type="button" id="back-to-top" class="back-to-top" aria-label="Trở về đầu trang" hidden><span aria-hidden="true">↑</span><span>Đầu trang</span></button>
+  <div id="connection-status" class="connection-status" role="status" hidden>Đang mất kết nối mạng. Thay đổi cần kết nối lại để gửi.</div>
   {% if request.state.role=='parent' and not child_mode and not auth_page|default(false) %}
   <aside id="family-notifications" class="family-notifications" aria-label="Yêu cầu mới từ các bé" aria-live="polite"></aside>
   <script src="/static/family.js"></script>
@@ -71,6 +75,7 @@
   <script src="{{ url_for('static', path='/app.js') }}"></script>
   <script src="{{ url_for('static', path='/requests.js') }}"></script>
   <script src="{{ url_for('static', path='/ui.js') }}"></script>
+  <script src="/static/interactions.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

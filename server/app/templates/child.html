@@ -14,6 +14,7 @@
 </section>
 
 <section class="child-grid">
+  {% include 'countdown.html' %}
   <article class="panel time-ring-card">
     <div class="time-ring"><strong data-live-remaining-number>{{ remaining_minutes }}</strong><span>phút còn lại</span></div>
     <div><h2>Lịch hiện tại</h2><p id="child-allowed-now">{{ 'Đang trong khung giờ cho phép' if allowed_now else 'Ngoài lịch tuần cho phép' }}</p><p class="muted">Giờ Việt Nam · Cảnh báo 10/5/1 phút và ngưỡng tùy chọn <span id="child-warning-minutes">{{ policy.warning_minutes }}</span> phút.</p></div>

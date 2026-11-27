@@ -1,4 +1,4 @@
-# Trạng thái tích hợp — 26/11/2026
+# Trạng thái tích hợp — 27/11/2026
 
 Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không mở rộng các bản trong MMT. Đây là bản lab có các luồng tích hợp; chưa có đủ bằng chứng nghiệm thu toàn bộ rubric.
 
@@ -13,13 +13,15 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
+- Giao diện 27/11: đồng hồ riêng theo hồ sơ có endpoint số giây/quota read-only, phân quyền parent/child, ước tính có hạn hiệu lực và dừng khi mất kết nối/nghỉ. Có thanh kéo quota, nút về đầu trang, hiệu ứng nhấn/cuộn/focus và reduced-motion. 7 ca Python mới và 5 ca JavaScript đạt; xem ui-interactions.md cho giới hạn và browser QA.
+
 - Cập nhật Service: UI bỏ quota/lệnh khóa chờ khi mất IPC, từ chối action/metadata sai và không khóa theo kết nối cũ. Có test listener IPC thật bị ngắt, idle không đọc foreground, repair mã ghép nguyên tử giữ cache/key và không mặc định child 1. Installer/runtime/helper được parse trên PowerShell 5.1; runtime tách biệt đã xác minh native dependencies. Mã ghép có thể nhập sau bước cài dependency; có helper sửa mã khi Service dừng. Tài khoản OGKLab đã tồn tại, nhưng chưa có kết quả SCM/SYSTEM/ACL trong phiên lab để đánh dấu đạt.
 
 - Lượt preview Windows bổ sung: quota ba phút vào grace ở 181 giây; grace đo 60,329 giây; restart giữ nguyên grace/counter và không phát lại cảnh báo một phút. Ngưỡng 10/5 được kiểm qua các thay đổi quota riêng, lịch cấm có quyết định preview. Không tăng tốc clock, không tự khóa thêm; chưa thay phép đo một giờ hoặc nghiệm thu khóa do policy. Chi tiết và đường dẫn JSON trong host-acceptance-2026-11-26.md.
 
 - Kiểm tra trực tiếp trên Windows hiện tại: Agent 48 giây/server 45 giây sau khoảng 50 giây, policy version mới tới sau 6,56 giây, báo cáo parent/child khớp; native adapter đóng đúng ứng dụng mẫu sau 5,015 giây và khóa màn hình một lần có xác nhận. DNS cổng 53 UDP/TCP và CNAME SafeSearch được thử thật; đã sửa forwarding với upstream không đáp TCP. Xem host-acceptance-2026-11-26.md để phân biệt smoke test với các tiêu chí còn chưa đo. Tài khoản OGKLab hiện đã có; SCM/SYSTEM và tray trong phiên đó chưa được nghiệm thu.
 
-- 194 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 201 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.

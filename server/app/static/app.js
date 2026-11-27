@@ -80,6 +80,7 @@ if (policyForm) {
     policyForm.querySelectorAll('[data-day][data-slot]').forEach(input=>input.checked=policy.weekly_slots[Number(input.dataset.day)][Number(input.dataset.slot)]);
     rulesNode.replaceChildren(...policy.application_rules.map(buildApplicationRule));
     policyForm.dataset.version=policy.version;dirty=false;reload.hidden=true;statusNode.textContent=`Đang hiển thị luật phiên bản ${policy.version}. Agent nhận ở lần đồng bộ kế tiếp.`;
+    document.dispatchEvent(new Event('ogk:policy-loaded'));
   }};
   reload.addEventListener('click',()=>{if(latest)window.ogkPolicyEditor.accept(latest,true);document.dispatchEvent(new Event('ogk:refresh-requests'));});
   policyForm.addEventListener('input',()=>{dirty=true;});policyForm.addEventListener('change',()=>{dirty=true;});

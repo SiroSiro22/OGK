@@ -454,6 +454,8 @@ def create_app(
     install_requests(app,get_db,get_child_or_404,today_key,write_audit,record_server_event,policy_payload,used_today_seconds)
     from .family import install_family
     install_family(app,get_db,get_child_or_404,used_today_seconds,policy_payload)
+    from .time_status import install_time_status
+    install_time_status(app,get_db,get_child_or_404,used_today_seconds,policy_payload)
 
     @app.get("/api/audit")
     def list_audit(db: Db, limit: int = 50) -> list[dict]:

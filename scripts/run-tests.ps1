@@ -7,6 +7,15 @@ Push-Location -LiteralPath $projectRoot
 try {
     & $python -m pytest -q
     $testExitCode = $LASTEXITCODE
+    if ($testExitCode -eq 0) {
+        $node = Get-Command node -ErrorAction SilentlyContinue
+        if ($node) {
+            & $node.Source --test tests/countdown.test.cjs
+            $testExitCode = $LASTEXITCODE
+        } else {
+            Write-Host 'JavaScript countdown tests skipped: optional Node.js 18+ is not installed.'
+        }
+    }
 } finally {
     Pop-Location
 }

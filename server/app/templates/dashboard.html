@@ -17,6 +17,7 @@
 </section>
 
 <section class="stats-grid" aria-label="Tóm tắt hôm nay">
+  {% include 'countdown.html' %}
   <article class="stat-card accent-green">
     <span>Thời gian đã dùng</span><strong data-live-used>{{ used_minutes }} phút</strong>
     <small>Giới hạn cơ bản hôm nay: <span id="live-basic-quota">{{ policy.effective_limit_minutes-policy.extra_minutes_today }}</span> phút</small>

@@ -1,0 +1,8 @@
+<article class="panel countdown-card" data-countdown-child="{{ child.id }}">
+  <div class="countdown-heading"><span class="countdown-symbol" aria-hidden="true">{{ icon('clock') }}</span><span><span class="eyebrow">Nhịp thời gian hôm nay</span><h2>Thời gian còn lại</h2></span><span class="countdown-indicator" aria-hidden="true"></span></div>
+  <div class="countdown-digits" data-countdown-value aria-label="Đang tải thời gian">--:--</div>
+  <div class="countdown-track" role="progressbar" aria-label="Thời gian còn lại trong ngày" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-countdown-fill></span></div>
+  <p data-countdown-status role="status">Đang kết nối với dữ liệu Agent…</p>
+  <small>Ước tính giữa các lần đồng bộ. Mở trang web không tự tính giờ sử dụng; Agent quyết định thời gian và thực thi.</small>
+  <button type="button" class="button secondary small" data-countdown-refresh>{{ icon('refresh') }} Cập nhật ngay</button>
+</article>
