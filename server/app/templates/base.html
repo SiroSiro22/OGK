@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/static/auth.css">
   <link rel="stylesheet" href="/static/playful.css">
   <link rel="stylesheet" href="/static/interactions.css">
+  <link rel="stylesheet" href="/static/workspace.css">
   <script>
   const csrfToken={{ request.state.csrf|tojson }};
   const nativeFetch=window.fetch.bind(window);
@@ -34,6 +35,8 @@
     </div>
   </header>
   <main class="page-shell" id="main-content">
+    <noscript><section class="panel" role="alert"><h2>Cần bật JavaScript để dùng các biểu mẫu</h2><p>Bạn vẫn có thể đọc nội dung. Hãy bật JavaScript rồi tải lại trang trước khi đăng nhập hoặc thay đổi dữ liệu.</p></section></noscript>
+    {% if child is defined and not auth_page|default(false) %}{% include 'section-nav.html' %}{% endif %}
     {% if request.state.role=='parent' and not child_mode and child is defined and not auth_page|default(false) %}
     <nav class="quick-actions" aria-label="Lối tắt quản lý gia đình">
       <a href="#family-profile-settings" data-open-panel="family-profile-settings">{{ icon('user-plus') }}<span>Thêm hồ sơ<small>Thêm một bạn nhỏ</small></span></a>
@@ -46,22 +49,7 @@
     {% if child is defined %}<section class="panel shared-report" id="shared-report" data-child-id="{{ child.id }}"><h2>{{ icon('clock') }} Báo cáo 7 ngày</h2><p>Phụ huynh và trẻ xem cùng nguồn dữ liệu, theo giờ Việt Nam.</p><p id="report-status" role="status">Đang tải…</p><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Số phút</th></tr></thead><tbody id="report-days"></tbody></table></div><h3>10 ứng dụng dùng nhiều nhất</h3><ul id="report-apps"></ul></section>{% endif %}
 
     {% if request.state.role=='parent' and not child_mode and not auth_page|default(false) %}
-    <section class="settings-hub" aria-labelledby="settings-heading">
-      <div class="section-intro"><span class="eyebrow">Dễ tìm, dễ quản lý</span><h2 id="settings-heading">Góc quản lý gia đình</h2><p>Mở từng thẻ để xem cài đặt. Dữ liệu chỉ thay đổi khi bạn bấm xác nhận trong form.</p></div>
-      <div class="settings-grid">
-        <a class="setting-card account-shortcut" href="/account"><span class="setting-icon">{{ icon('heart') }}</span><span><strong>Thông tin phụ huynh</strong><small data-parent-name>{{ request.state.display_name }}</small><small>Họ tên, liên hệ và mã khôi phục tài khoản</small></span>{{ icon('arrow-right') }}</a>
-        {% if child is defined %}<details class="setting-card avatar-settings"><summary><span class="setting-icon peach">{{ icon('paw') }}</span><span><strong>Nhân vật của {{ child.name }}</strong><small>Chọn icon để dễ nhận ra bé</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="avatar-form" data-child-id="{{ child.id }}"><label>Chọn icon riêng cho bé<select name="avatar">{% for key,value in avatar_icons.items() %}<option value="{{ key }}" {% if key==child.avatar %}selected{% endif %}>{{ value }} {{ {'cat':'Mèo','dog':'Cún','rabbit':'Thỏ','panda':'Gấu trúc','bear':'Gấu','fox':'Cáo','robot':'Robot','astronaut':'Phi hành gia'}[key] }}</option>{% endfor %}</select></label><button type="submit">Lưu nhân vật</button><p role="status" id="avatar-status"></p></form></div></details>{% endif %}
-        <details class="setting-card auth-settings" id="password-settings"><summary><span class="setting-icon">{{ icon('key') }}</span><span><strong>Đổi mật khẩu phụ huynh</strong><small>Bảo vệ tài khoản của gia đình</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="change-password"><label>Mật khẩu hiện tại<input name="current_password" type="password" autocomplete="current-password" required></label><label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button type="submit" class="button primary">Lưu và đăng xuất các phiên</button><p role="status" id="password-message"></p></form></div></details>
-        {% if child is defined %}
-        <details class="setting-card" id="family-profile-settings"><summary><span class="setting-icon peach">{{ icon('user-plus') }}</span><span><strong>Thêm hồ sơ trẻ</strong><small>Mỗi bạn nhỏ có luật và báo cáo riêng</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="create-profile"><label>Tên hồ sơ<input name="name" required maxlength="80" placeholder="Tên gọi của con"></label><label>Tuổi<input name="age" type="number" min="6" max="17" value="11" required></label><label>PIN cho trẻ<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" autocomplete="new-password" required></label><button type="submit" class="button primary">Tạo hồ sơ</button><p id="create-result" role="status"></p></form></div></details>
-        <details class="setting-card" id="pin-settings"><summary><span class="setting-icon lavender">{{ icon('lock') }}</span><span><strong>Cấp lại PIN cho trẻ</strong><small>Giúp con đăng nhập lại khi quên mã</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><form id="reset-child-pin" data-child-id="{{ child.id }}"><label>PIN mới (4–12 số)<input name="pin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4,12}" required></label><button type="submit" class="button primary">Lưu PIN và thu hồi phiên trẻ</button><p id="pin-result" role="status"></p></form></div></details>
-        {% endif %}
-        <details class="setting-card" id="deletion-settings"><summary><span class="setting-icon sky">{{ icon('refresh') }}</span><span><strong>Trạng thái yêu cầu xóa cache</strong><small>Theo dõi thiết bị đã xác nhận hay đang chờ</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><p>Thiết bị offline cần kết nối lại. Chỉ báo hoàn tất sau khi Agent xác nhận.</p><ul id="deletion-status" aria-live="polite"></ul></div></details>
-        {% if child is defined %}
-        <details class="setting-card setting-danger" id="profile-delete-settings"><summary><span class="setting-icon rose">{{ icon('trash') }}</span><span><strong>Xóa hồ sơ và cache</strong><small>Thao tác cần xác nhận, không có nút hoàn tác</small></span>{{ icon('chevron','setting-chevron') }}</summary><div class="setting-content"><p>Xóa hồ sơ {{ child.name }}, hoạt động, luật và đăng nhập của trẻ trên server. Agent xóa cache khi nhận lệnh; thiết bị offline sẽ còn ở trạng thái chờ.</p><form id="delete-profile" data-child-id="{{ child.id }}"><label>Nhập mã hồ sơ {{ child.id }} để xác nhận<input name="confirmation" pattern="{{ child.id }}" required autocomplete="off" placeholder="Mã hồ sơ {{ child.id }}"></label><button type="submit" class="button danger">Xóa hồ sơ và yêu cầu xóa cache</button><p id="delete-result" role="status"></p></form></div></details>
-        {% endif %}
-      </div>
-    </section>
+    {% include 'family-settings.html' %}
     {% endif %}
     <footer class="site-footer">{{ icon('heart') }} Minh bạch với con. Đồng hành cùng gia đình. <span>Bản thử nghiệm trong phòng lab</span></footer>
   </main>
@@ -76,6 +64,7 @@
   <script src="{{ url_for('static', path='/requests.js') }}"></script>
   <script src="{{ url_for('static', path='/ui.js') }}"></script>
   <script src="/static/interactions.js"></script>
+  <script src="/static/workspace.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -6,7 +6,7 @@
 <div class="auth-layout registration-layout">
   <aside class="auth-story"><span class="eyebrow">{{ icon('heart') }} Bắt đầu cùng gia đình</span><h1>Một tài khoản.<br>Một không gian riêng.</h1><p>Phụ huynh tạo hồ sơ cho con, cùng thống nhất luật và lắng nghe phản hồi của con.</p><div class="pet-parade"><div>{{ pet('cat') }}<span>Mèo Mây</span></div><div>{{ pet('dog') }}<span>Cún Nắng</span></div></div><p class="signup-note">Trẻ không cần tự đăng ký: phụ huynh tạo hồ sơ và cấp PIN cho con sau khi đăng nhập.</p></aside>
   <section class="auth-panel"><h2>Tạo tài khoản phụ huynh</h2><p>Thông tin của mỗi gia đình được quản lý riêng.</p>
-    <form id="register-form">
+    <form method="post" id="register-form">
       <label>Họ và tên<input name="full_name" autocomplete="name" required minlength="2" maxlength="100" placeholder="Họ tên phụ huynh"></label>
       <label>Email đăng nhập<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="ban@example.com"></label>
       <div class="form-row"><label>Số điện thoại (tùy chọn)<input name="phone" type="tel" autocomplete="tel" maxlength="32" placeholder="0901234567"></label><label>Vai trò với trẻ<select name="relationship" required><option value="">Chọn vai trò</option><option value="mother">Mẹ</option><option value="father">Cha</option><option value="guardian">Người giám hộ</option></select></label></div>

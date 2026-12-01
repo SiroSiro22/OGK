@@ -2,7 +2,7 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-Bản tích hợp lab đã có 201 test đạt ngày 27/11/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: khóa tự động theo quota/grace/lịch, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
+Bản tích hợp lab đã có 223 test đạt ngày 01/12/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: khóa tự động theo quota/grace/lịch, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
 
 Đã bổ sung lượt quota ba phút ở preview trên máy thật: grace bắt đầu ở 181 giây sử dụng, kéo dài 60,329 giây; đóng/mở Agent giữa grace không đặt lại quota hoặc mốc ân hạn. Đã quan sát cảnh báo một phút, thử ngưỡng 10/5 qua thay đổi policy và quyết định ngoài lịch. Cờ khóa vẫn tắt trong lượt này, nên chưa nghiệm thu khóa tự động do quota/lịch.
 
@@ -75,6 +75,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check-lab.ps1
 ~~~
 
 ## Sử dụng dashboard
+
+Thanh điều hướng phía trên giúp chuyển nhanh giữa tổng quan, luật, yêu cầu, báo cáo và quản lý gia đình. Phần **Bắt đầu cùng bé** hướng dẫn tạo hồ sơ → ghép Agent → kiểm tra kết nối rồi đặt luật; dấu hoàn thành dựa trên dữ liệu thực, không suy từ việc mở web.
+
+Trong **Gia đình → Thông tin của bé**, phụ huynh có thể sửa tên gọi/tuổi. Phần chọn máy có **Đổi tên thiết bị đang chọn**. Hai thao tác giữ nguyên ID, PIN, ghép nối, quota, luật và lịch sử; có audit trước/sau và chống ghi đè giữa hai tab. Nếu báo xung đột, nút **Tải thông tin mới** chỉ thay bản nháp sau xác nhận. Thay đổi chưa lưu của form hồ sơ/thiết bị hoặc policy sẽ cảnh báo khi rời trang. Xem [cấu trúc và luồng mới](report/workspace-management.md).
 
 Giao diện có đồng hồ giờ/phút/giây và thanh thời gian riêng cho từng bé ở dashboard/góc trẻ. Đồng hồ lấy số giây đã ghi nhận từ server mỗi 5 giây và ước tính giữa các lần đồng bộ khi Agent báo đang hoạt động; tạm dừng khi nghỉ, mất kết nối hoặc hết hiệu lực dữ liệu (tối đa 15 giây, sớm hơn tại biên lịch/ngày). Đồng hồ chỉ hiển thị, không gửi sự kiện sử dụng hoặc quyết định khóa máy. Cộng giờ/thay luật sẽ cập nhật theo bản mới. Quota có thanh kéo đồng bộ ô nhập số, cần bấm **Lưu chính sách** để áp dụng.
 
@@ -205,7 +209,7 @@ Miễn chặn cố định có tongdai111.vn và school.example (placeholder lab
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-201 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
+223 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
 
 Kiểm tra dependency ngày 25/11/2026 bằng pip-audit: không thấy lỗ hổng đã công bố trong requirements tại thời điểm kiểm tra. Đã xem dashboard desktop và trang trẻ ở viewport 390px, lưu lịch 336 ô và tải báo cáo trên DB demo tạm; chữ tiếng Việt rõ, không thấy lỗi console hoặc tràn ngang toàn trang.
 

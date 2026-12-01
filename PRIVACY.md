@@ -93,3 +93,7 @@ secure_delete/checkpoint/VACUUM hỗ trợ xóa logic SQLite, không bảo đả
 
 Endpoint thời gian yêu cầu đăng nhập, giới hạn theo gia đình và hồ sơ của trẻ; chỉ trả số giây/quota, số thiết bị hoạt động và trạng thái đồng bộ. Trình duyệt không ghi nhận sử dụng từ lượt mở trang hoặc thao tác nút. Ước tính hiển thị không thay bộ đếm hoặc quyết định thực thi của Agent; không phát sinh analytics hoặc yêu cầu tới bên thứ ba.
 
+## Sửa thông tin hồ sơ và thiết bị
+
+Chỉ phụ huynh sở hữu gia đình được đọc/sửa tên gọi, tuổi hồ sơ hoặc tên thiết bị. Revision là metadata chống ghi đè, không phải credential; không đổi PIN, token, khóa hoặc lịch sử sử dụng khi đổi tên. Audit ghi tên/tuổi và revision trước/sau trong trường mã hóa theo retention hiện có. Bản nháp form chỉ ở RAM của trang; không lưu tên, tuổi, PIN hoặc mật khẩu vào localStorage/sessionStorage. sessionStorage chỉ có cờ báo lưu thành công, tự xóa sau tải trang.
+

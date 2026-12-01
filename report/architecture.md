@@ -33,6 +33,11 @@ Policy key riêng cho thiết bị enrollment, không phụ thuộc access token
 |---|---|
 | server/app/main.py | API/view, policy/report, event và profile |
 | server/app/auth.py | Session, role, CSRF và throttle |
+| server/app/profile_management.py | Đọc/sửa tên, tuổi hồ sơ và tên thiết bị; revision, ownership, audit nguyên tử |
+| server/app/family.py, time_status.py | Trạng thái gia đình và snapshot đồng hồ read-only |
+| server/app/templates/section-nav.html, device-picker.html, setup-guide.html | Điều hướng, chọn thiết bị và hướng dẫn bắt đầu |
+| server/app/templates/family-settings.html, profile-editor.html | Các thẻ quản lý và form chỉnh sửa; dùng lại context từ base |
+| server/app/static/workspace.js, workspace.css | Điều hướng theo vị trí, form revision/timeout và cảnh báo bản nháp |
 | server/app/device_tokens.py | Access/refresh và policy key |
 | server/app/commands.py | Lệnh/WS/ACK |
 | server/app/storage_crypto.py | Mã hóa trường và migration |

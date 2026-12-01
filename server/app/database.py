@@ -38,7 +38,7 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
                 for name,definition in additions.items():
                     if name not in present:connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {definition}'))
         with engine.begin() as connection:
-            for table,column,definition in (('children','avatar',"TEXT NOT NULL DEFAULT 'cat'"),('devices','activity',"TEXT NOT NULL DEFAULT 'unknown'"),('devices','credential_revision','INTEGER NOT NULL DEFAULT 0'),('login_accounts','credential_revision','INTEGER NOT NULL DEFAULT 1'),('parent_profiles','recovery_revision','INTEGER NOT NULL DEFAULT 0'),('parent_profiles','profile_revision','INTEGER NOT NULL DEFAULT 1')):
+            for table,column,definition in (('children','profile_revision','INTEGER NOT NULL DEFAULT 1'),('devices','profile_revision','INTEGER NOT NULL DEFAULT 1'),('children','avatar',"TEXT NOT NULL DEFAULT 'cat'"),('devices','activity',"TEXT NOT NULL DEFAULT 'unknown'"),('devices','credential_revision','INTEGER NOT NULL DEFAULT 0'),('login_accounts','credential_revision','INTEGER NOT NULL DEFAULT 1'),('parent_profiles','recovery_revision','INTEGER NOT NULL DEFAULT 0'),('parent_profiles','profile_revision','INTEGER NOT NULL DEFAULT 1')):
                 if column not in {item['name'] for item in inspect(engine).get_columns(table)}:
                     connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {column} {definition}'))
             connection.execute(text("UPDATE parent_profiles SET recovery_revision=1 WHERE recovery_revision=0 AND recovery_hash!=''"))

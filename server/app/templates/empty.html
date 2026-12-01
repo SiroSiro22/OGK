@@ -1,5 +1,9 @@
 {% extends 'base.html' %}
 {% block content %}
-<section class="panel"><span class="eyebrow">{{ icon('user-plus') }} Bước đầu tiên của gia đình</span><h1>Chưa có hồ sơ trẻ</h1><p>Chào {{ request.state.display_name }}, hãy tạo hồ sơ riêng cho con và cấp một PIN để con đăng nhập. Hồ sơ đã xóa sẽ không tự được tạo lại.</p>
-<form id="create-profile"><label>Tên hồ sơ<input name="name" required maxlength="80"></label><label>Tuổi<input name="age" type="number" min="6" max="17" value="11" required></label><label>PIN cho trẻ<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" autocomplete="new-password" required></label><button type="submit">Tạo hồ sơ mới</button><p id="create-result" role="status"></p></form></section>
+<section class="panel empty-onboarding">
+  <div><span class="eyebrow">{{ icon('user-plus') }} Bước đầu tiên của gia đình</span><h1>Chưa có hồ sơ trẻ</h1><p>Chào {{ request.state.display_name }}, cùng chuẩn bị một góc riêng cho con nhé.</p>
+    <ol class="setup-steps"><li><span class="step-number">1</span><div><strong>Tạo hồ sơ của con</strong><p>Tên gọi, tuổi và PIN do phụ huynh cấp. Hồ sơ đã xóa không tự tạo lại.</p></div></li><li><span class="step-number">2</span><div><strong>Ghép Agent với máy tính</strong><p>Tạo mã ghép một lần, rồi mở Agent trên đúng máy của bé.</p></div></li><li><span class="step-number">3</span><div><strong>Cùng con thống nhất giờ dùng</strong><p>Lưu quota, lịch tuần và giải thích luật để con luôn hiểu.</p></div></li></ol>
+  </div>
+  <form method="post" id="create-profile"><h2>Thêm bạn nhỏ đầu tiên</h2><label>Tên hồ sơ<input name="name" required maxlength="80" placeholder="Ví dụ: Bé An" autocomplete="off"></label><label>Tuổi<input name="age" type="number" min="6" max="17" value="11" required></label><label>PIN cho trẻ<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" autocomplete="new-password" required></label><p class="muted">PIN gồm 4–12 số. Phụ huynh có thể cấp lại khi con quên.</p><button type="submit" class="button primary">Tạo hồ sơ mới</button><p id="create-result" role="status"></p></form>
+</section>
 {% endblock %}

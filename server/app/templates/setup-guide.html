@@ -1,0 +1,8 @@
+<details class="panel setup-guide" {% if not device.last_seen_at %}open{% endif %}>
+  <summary><span>{{ icon('paw') }} Bắt đầu cùng {{ child.name }}</span><span class="muted">{{ 'Agent đã từng kết nối' if device.last_seen_at else 'Còn bước kết nối Agent' }}</span></summary>
+  <ol class="setup-steps">
+    <li class="step-complete"><span class="step-number" aria-label="Đã xong">✓</span><div><strong>Tạo hồ sơ riêng cho bé</strong><p>Đã có {{ child.name }}. Mỗi bé có thời gian và yêu cầu riêng.</p><a href="#child-profile-settings" data-open-panel="child-profile-settings">Sửa thông tin hồ sơ</a></div></li>
+    <li class="{{ 'step-complete' if device.fingerprint_hash else '' }}"><span class="step-number">{{ '✓' if device.fingerprint_hash else '2' }}</span><div><strong>Ghép Agent với thiết bị</strong><p>Tạo mã ở Trạng thái Agent, ghép đúng máy và mở Agent ở preview. Mở web chưa tự tính thời gian.</p><a href="#agent-status-panel">Đến phần ghép thiết bị</a></div></li>
+    <li class="{{ 'step-complete' if device.last_seen_at else '' }}"><span class="step-number">{{ '✓' if device.last_seen_at else '3' }}</span><div><strong>Xem trạng thái rồi đặt luật</strong><p>Khi Agent kết nối, kiểm tra trạng thái của đúng bé, sau đó lưu quota và lịch phù hợp.</p><a href="#policy-panel">Đặt luật sử dụng</a></div></li>
+  </ol>
+</details>

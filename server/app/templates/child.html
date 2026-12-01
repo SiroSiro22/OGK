@@ -2,7 +2,7 @@
 {% block title %}Góc nhìn của {{ child.name }} — OGK{% endblock %}
 {% block body_class %}child-page{% endblock %}
 {% block content %}
-<section class="hero child-hero">
+<section class="hero child-hero" id="overview-section">
   <div>
     <span class="eyebrow">{{ icon('star') }} Một ngày thật cân bằng</span>
     {% set greeting_name=child.name[3:] if child.name.lower().startswith('bé ') else child.name %}
@@ -29,7 +29,7 @@
 <section class="content-grid equal">
   <article class="panel">
     <div class="panel-heading"><div><span class="eyebrow">Con có tiếng nói</span><h2>Gửi yêu cầu</h2></div></div>
-    <form id="child-request-form" data-child-id="{{ child.id }}">
+    <form method="post" id="child-request-form" data-child-id="{{ child.id }}">
       <label>Loại yêu cầu
         <select name="kind" id="request-kind"><option value="extra_time">Xin thêm giờ</option><option value="wrong_block">Con nghĩ bị chặn nhầm</option></select>
       </label>
@@ -47,7 +47,7 @@
   </article>
 </section>
 
-<section class="panel rules-panel">
+<section class="panel rules-panel" id="rules-section">
   <details><summary>Lịch tuần đang áp dụng (giờ Việt Nam)</summary><div class="table-wrap" style="max-height:360px;overflow:auto"><table><thead><tr><th>Giờ</th>{% for day in ['T2','T3','T4','T5','T6','T7','CN'] %}<th>{{ day }}</th>{% endfor %}</tr></thead><tbody>{% for slot in range(48) %}<tr><th>{{ '%02d:%02d'|format(slot//2,(slot%2)*30) }}</th>{% for day in range(7) %}<td>{{ '✓' if policy.weekly_slots[day][slot] else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
   <p>SafeSearch: {{ 'Bật' if policy.safe_search else 'Tắt' }}. Miền luôn được phép được ưu tiên trước luật hạn chế, gồm cả miền con.</p>
   <p>Miễn chặn cố định: {{ policy.permanent_safe_domains | join(', ') }}.</p>

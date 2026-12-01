@@ -91,6 +91,7 @@ class Child(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     parent_identity: Mapped[str] = mapped_column(String(254),default='parent@ogk.local',index=True)
     avatar: Mapped[str] = mapped_column(String(16),default='cat')
+    profile_revision: Mapped[int] = mapped_column(Integer, default=1)
     name: Mapped[str] = mapped_column(EncryptedText('children.name'))
     age: Mapped[int] = mapped_column(Integer, default=11)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -102,6 +103,7 @@ class Child(Base):
 class Device(Base):
     __tablename__ = "devices"
     fingerprint_hash: Mapped[str] = mapped_column(String(64),default='')
+    profile_revision: Mapped[int] = mapped_column(Integer, default=1)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     child_id: Mapped[int] = mapped_column(ForeignKey("children.id"), index=True)

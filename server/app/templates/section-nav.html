@@ -1,0 +1,14 @@
+<nav class="section-nav" aria-label="{{ 'Điều hướng góc trẻ' if child_mode else 'Điều hướng phụ huynh' }}">
+  {% if child_mode %}
+  <a href="#overview-section">{{ icon('home') }}<span>Hôm nay</span></a>
+  <a href="#child-request-form">{{ icon('message') }}<span>Gửi lời nhắn</span></a>
+  <a href="#rules-section">{{ icon('clock') }}<span>Luật của con</span></a>
+  <a href="#shared-report">{{ icon('star') }}<span>Báo cáo</span></a>
+  {% else %}
+  <a href="#overview-section">{{ icon('home') }}<span>Tổng quan</span></a>
+  <a href="#policy-panel">{{ icon('clock') }}<span>Luật sử dụng</span></a>
+  <a href="#requests-panel">{{ icon('message') }}<span>Yêu cầu của con</span></a>
+  <a href="#shared-report">{{ icon('star') }}<span>Báo cáo</span></a>
+  <a href="#settings-heading">{{ icon('heart') }}<span>Gia đình</span></a>
+  {% endif %}
+</nav>

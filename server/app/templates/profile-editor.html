@@ -1,0 +1,11 @@
+<details class="setting-card" id="child-profile-settings">
+  <summary><span class="setting-icon peach">{{ icon('user-plus') }}</span><span><strong>Thông tin của {{ child.name }}</strong><small>Đổi tên gọi và tuổi, giữ nguyên luật và lịch sử</small></span>{{ icon('chevron','setting-chevron') }}</summary>
+  <div class="setting-content">
+    <form method="post" data-metadata-form data-endpoint="/api/children/{{ child.id }}/profile" data-revision="{{ child.profile_revision|default(1) }}">
+      <label>Tên gọi của bé<input name="name" value="{{ child.name }}" required maxlength="80" autocomplete="off"></label>
+      <label>Tuổi<input name="age" type="number" min="6" max="17" value="{{ child.age }}" required></label>
+      <div class="metadata-actions"><button type="submit">Lưu thông tin của bé</button><button type="button" class="button secondary" data-metadata-reload>Tải thông tin mới</button></div>
+      <p role="status" data-metadata-status></p>
+    </form>
+  </div>
+</details>
