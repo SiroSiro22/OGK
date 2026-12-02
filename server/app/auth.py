@@ -146,13 +146,9 @@ def install_auth(app, templates):
         if len(identity) > 254 or len(password) > 128:
             return JSONResponse({"detail":"Dữ liệu quá dài"}, status_code=422)
         now = utc_now()
-        keys = [digest("account:" + identity), digest("ip:" + (request.client.host if request.client else "unknown"))]
         with factory() as db:
             from .request_workflow import begin_write
             begin_write(db)
-            attempts = [db.get(LoginAttempt, key) for key in keys]
-            if any(row and row.locked_until and row.locked_until > now for row in attempts):
-                return JSONResponse({"detail":"Tạm khóa đăng nhập. Thử lại sau 15 phút."}, status_code=429, headers={"Retry-After":"900"})
             account = db.get(LoginAccount, identity)
             role_valid=(role=='admin' and identity=='admin@ogk.local') or (role=='parent' and db.get(ParentProfile,identity) is not None and identity!='admin@ogk.local') or child
             credential_valid=verify(password,account.password_hash if account else unknown_account_hash)
@@ -160,16 +156,7 @@ def install_auth(app, templates):
                 from .totp import login_totp
                 credential_valid=login_totp(db.get(ParentProfile,identity),str(data.get('totp_code','')),now)
             if not role_valid or not account or not credential_valid:
-                for key, row in zip(keys, attempts):
-                    if row is None:
-                        row = LoginAttempt(key=key, failures=0, started_at=now); db.add(row)
-                    if now-row.started_at >= timedelta(minutes=15):
-                        row.failures=0; row.started_at=now
-                    row.failures += 1
-                    if row.failures >= 5: row.locked_until=now+timedelta(minutes=15)
-                db.commit()
                 return JSONResponse({"detail":"Thông tin đăng nhập không đúng"}, status_code=401)
-            if attempts[0]: db.delete(attempts[0])
             raw = secrets.token_urlsafe(32)
             db.execute(delete(WebSession).where(WebSession.expires_at <= now))
             previous = request.cookies.get("ogk_session")

@@ -30,6 +30,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-server.ps1
 
 Mở [trang đăng nhập](http://127.0.0.1:8000/login). Tài khoản khởi tạo lab:
 
+Theo yêu cầu sử dụng, đăng nhập không tạm khóa tài khoản/IP sau nhiều lần nhập sai; khóa đăng nhập cũ trong DB cũng không còn chặn lần thử mới. Rate limit lưu lượng chung, CSRF và kiểm tra TOTP vẫn hoạt động. Đây là ngoại lệ so với yêu cầu khóa 15 phút sau 5 lần sai trong F5 của đề, cần nêu khi đối chiếu tiêu chí.
+
 | Vai trò | Tài khoản/hồ sơ | Mật khẩu/PIN ban đầu |
 |---|---|---|
 | Phụ huynh | parent@ogk.local | Lab-Only-Change-Me-123 |

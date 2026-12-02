@@ -13,6 +13,8 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
+- Thay đổi theo yêu cầu sử dụng ngày 02/12: bỏ khóa đăng nhập 5 lần sai/15 phút và bỏ đọc counter khóa cũ; sai trả 401, đúng được thử ngay. CSRF, TOTP/replay và rate limit lưu lượng chung vẫn giữ. Phần khóa tạm của F5 hiện là sai khác có chủ đích so với đề, không được đánh dấu đạt tiêu chí đó.
+
 - 02/12: triển khai ngân sách nhóm SHA-256, nhiệm vụ thưởng một lần, báo cáo hôm nay/4/12 tuần, audit đầy đủ theo hồ sơ và TOTP có replay/throttle/recovery. Browser demo xác nhận giao → trẻ hoàn thành → duyệt thưởng, remaining 88 → 103 phút; lưu budget 45 phút và xem báo cáo 28 ngày. Có test migration/retention/xóa cho dữ liệu mới. Xem advanced-completion.md và team-acceptance.md; đây không phải nghiệm thu Windows/SCM/LAN.
 
 - 01/12: sửa tên/tuổi bé và tên thiết bị có revision, transaction, retry không trùng, audit đúng owner và migration DB cũ. Tách template quản lý/thiết bị/onboarding; thêm mục lục và bảo vệ bản nháp khi rời trang. Tổng 223 ca Python và 5 ca JavaScript đạt; xem workspace-management.md cho cách chạy và phạm vi browser QA.
