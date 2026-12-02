@@ -27,6 +27,7 @@ from . import __version__
 from .active_time import ActiveCounter, active_session, schedule_allows
 from .time_runtime import TimeRuntime
 from .app_policy import ApplicationController,WindowsApps
+from .group_budgets import GroupBudgets
 from .cache_crypto import CacheCipher,cache_key
 from .transport import request_json,ApiHTTPError
 
@@ -236,6 +237,7 @@ class TransparentAgent:
         self.policy: dict = {}
         self.last_subject: str | None = None
         self.counter = ActiveCounter()
+        self.group_budgets=GroupBudgets(self.queue)
         self.warning_markers = set()
         boot=str(int(psutil.boot_time())) if psutil else 'unknown'
         self.time_runtime=TimeRuntime(self.queue,self.config.policy_key or self.config.device_token,self.config.device_id,boot)
@@ -324,7 +326,8 @@ class TransparentAgent:
         self.queue.put({'idempotency_key':uuid.uuid4().hex,'event_type':event_type,'subject':subject[:128].lower(),'duration_sec':0,'occurred_at':datetime.now(timezone.utc).isoformat()})
 
     def scan_apps(self):
-        snapshots=self.apps.snapshots(self.config.child_windows_user)
+        username=self.config.child_windows_user or (psutil.Process().username() if psutil and sys.platform=='win32' else '')
+        snapshots=self.apps.snapshots(username)
         if not self.erased_event.is_set(): self.app_snapshots=snapshots
         else: self.apps.cache.clear()
 
@@ -346,6 +349,7 @@ class TransparentAgent:
         self.erased_event.set();self.dns_valid=False
         self.time_runtime.suspend_deleted();self.policy={};self.app_snapshots=[]
         self.counter=ActiveCounter();self.app_controller=ApplicationController()
+        self.group_budgets.clear()
         self.apps.cache.clear()
         self.queue.wipe({'deletion_id':body['deletion_id'],'device_id':self.config.device_id,'device_token':self.config.device_token if not self.config.cleanup_token else '', 'cleanup_token':self.config.cleanup_token})
         if self.dns_proxy:
@@ -369,6 +373,12 @@ class TransparentAgent:
             raise
         self.time_runtime.accept(incoming,time.time(),time.monotonic())
         self.policy = incoming
+        for day,groups in self.group_budgets.snapshots(self.time_runtime.state['day']):
+            if groups and not self.erased_event.is_set():
+                try:self.client._request('POST','/api/agent/budgets',{'day':day,'seconds':groups})
+                except ApiHTTPError as exc:
+                    if exc.status!=422:raise
+                    self.notify('Counter nhóm ngoài ngày hợp lệ chưa được nhận; sự kiện thường vẫn đồng bộ.')
         self.flush_queue()
 
     def check_policy_notice(self, process_name: str) -> None:
@@ -440,6 +450,7 @@ class TransparentAgent:
                     sync_thread=threading.Thread(target=self.run_once,daemon=True);sync_thread.start();next_sync=now+self.config.poll_seconds
                 stop.wait(1);continue
             before=sum(self.counter.pending.values())
+            counted_subject=self.counter.previous_subject
             active,subject=self.session_probe()
             self.activity='active' if active else 'idle'
             self.counter.sample(now,active,subject)
@@ -449,9 +460,12 @@ class TransparentAgent:
             decision=self.time_runtime.tick(time.time(),now,active_delta)
             self.dns_valid=decision['valid']
             rules=(self.time_runtime.policy or {}).get('application_rules',[])
-            if decision['valid'] and self.visible() and rules and now>=next_app_scan and (app_thread is None or not app_thread.is_alive()):
+            budget_policy=self.time_runtime.policy or {}
+            exhausted=self.group_budgets.sample(self.time_runtime.state['day'],active_delta,counted_subject,self.app_snapshots,budget_policy) if decision['valid'] else set()
+            if decision['valid'] and self.visible() and (rules or budget_policy.get('application_budgets')) and now>=next_app_scan and (app_thread is None or not app_thread.is_alive()):
                 app_thread=threading.Thread(target=self.scan_apps,daemon=True);app_thread.start();next_app_scan=now+2
-            self.app_controller.tick(self.app_snapshots,rules,now,username=self.config.child_windows_user,valid=decision['valid'],visible=self.visible() and not self.erased_event.is_set(),enabled=self.config.application_enforcement,notify=self.notify,terminate=lambda snapshot:False if self.erased_event.is_set() else self.apps.terminate(snapshot),record=self.queue_app_event,updated_by=(self.time_runtime.policy or {}).get('updated_by','Phụ huynh'))
+            controller_user=self.config.child_windows_user or (self.app_snapshots[0].username if not self.config.application_enforcement and self.app_snapshots else '')
+            self.app_controller.tick(self.app_snapshots,rules,now,username=controller_user,valid=decision['valid'],visible=self.visible() and not self.erased_event.is_set(),enabled=self.config.application_enforcement,notify=self.notify,terminate=lambda snapshot:False if self.erased_event.is_set() else self.apps.terminate(snapshot),record=self.queue_app_event,updated_by=(self.time_runtime.policy or {}).get('updated_by','Phụ huynh'),exhausted_groups=exhausted)
             for message in decision['notices']:
                 if 'đồng hồ lùi' not in message or not self.rollback_seen: self.notify(message)
                 if 'Còn không quá' in message:self.queue_app_event('quota_warning','')

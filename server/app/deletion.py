@@ -63,6 +63,9 @@ def install_deletion(app,get_db):
         devices=list(db.scalars(select(Device).where(Device.child_id==child_id)))
         ids=[device.id for device in devices]
         request_ids=list(db.scalars(select(ChildRequest.id).where(ChildRequest.child_id==child_id)))
+        from .models import FamilyTask
+        task_ids=list(db.scalars(select(FamilyTask.id).where(FamilyTask.child_id==child_id)))
+        db.execute(delete(AuditLog).where(AuditLog.entity=='task',AuditLog.entity_id.in_([str(value) for value in task_ids])))
         policy_ids=list(db.scalars(select(Policy.id).where(Policy.child_id==child_id)))
         event_ids=select(UsageEvent.id).where(UsageEvent.child_id==child_id)
         db.execute(delete(EventReceipt).where(EventReceipt.event_id.in_(event_ids)))

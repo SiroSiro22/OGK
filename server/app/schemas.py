@@ -12,6 +12,7 @@ TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 
 class ApplicationRule(BaseModel):
+    group: Literal['education','entertainment','social','games','age_inappropriate','unclassified'] = 'unclassified'
     name: str = Field(min_length=1,max_length=128)
     sha256: str = Field(pattern=r'^[a-fA-F0-9]{64}$')
     action: Literal['allow','block']
@@ -30,6 +31,15 @@ class ApplicationRule(BaseModel):
 
 
 class PolicyUpdate(BaseModel):
+    application_budgets: dict[str,int|None] | None = None
+
+    @field_validator('application_budgets',mode='before')
+    @classmethod
+    def group_limits(cls,value):
+        groups={'education','entertainment','social','games','age_inappropriate','unclassified'}
+        if value is not None and (not isinstance(value,dict) or set(value)-groups or any(limit is not None and (type(limit) is not int or not 1<=limit<=1440) for limit in value.values())):
+            raise ValueError('Ngân sách nhóm phải là 1–1440 phút hoặc null (không giới hạn riêng)')
+        return value
     expected_version: int | None = Field(default=None,ge=1)
     safe_search: StrictBool | None = None
     category_actions: dict[str,Literal['allow','block']] | None = None

@@ -1,7 +1,8 @@
 """Bounded retention for the local demo database."""
 from datetime import timedelta
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select,update
 from .models import UsageEvent, EventReceipt, ChildRequest, AuditLog, WebSession, LoginAttempt, PairingCode, DataDeletion, DiagnosticReceipt, utc_now
+from .models import FamilyTask,AppGroupUsage,ParentProfile
 
 
 def purge_expired(db, now=None):
@@ -17,5 +18,8 @@ def purge_expired(db, now=None):
     db.execute(delete(PairingCode).where(PairingCode.expires_at <= now))
     db.execute(delete(DataDeletion).where(DataDeletion.completed_at < cutoff))
     db.execute(delete(DiagnosticReceipt).where(DiagnosticReceipt.received_at < cutoff))
+    db.execute(delete(FamilyTask).where(FamilyTask.created_at < cutoff))
+    db.execute(delete(AppGroupUsage).where(AppGroupUsage.day < ((now+timedelta(hours=7)).date()-timedelta(days=89)).isoformat()))
+    db.execute(update(ParentProfile).where(ParentProfile.totp_pending_until<now).values(totp_pending=None,totp_pending_until=None))
     db.commit()
     return counts

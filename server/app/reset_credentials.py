@@ -23,13 +23,15 @@ def reset(factory,identity,password):
         if not child and identity!='admin@ogk.local' and not profile:raise ValueError('Parent account not found')
         previous=account.credential_revision
         previous_recovery=profile.recovery_revision if profile else None
+        previous_totp=bool(profile and profile.totp_secret)
         account.password_hash=password_hash(password);account.credential_revision+=1
         if profile:
             profile.recovery_hash='';profile.recovery_revision+=1
+            profile.totp_secret=None;profile.totp_pending=None;profile.totp_pending_until=None;profile.totp_last_counter=-1
         if child:db.execute(delete(WebSession).where(WebSession.child_id==int(child.group(1))))
         else:db.execute(delete(WebSession).where(WebSession.identity==identity))
         from .audit import change
-        change(db,actor='local-operator',owner=None if child else identity,action='credential_recovered',entity='child' if child else 'account',entity_id=child.group(1) if child else identity,old={'credential_revision':previous,**({'recovery_revision':previous_recovery} if profile else {})},new={'credential_revision':account.credential_revision,'sessions_revoked':True,**({'recovery_revision':profile.recovery_revision,'recovery_configured':False} if profile else {})})
+        change(db,actor='local-operator',owner=None if child else identity,action='credential_recovered',entity='child' if child else 'account',entity_id=child.group(1) if child else identity,old={'credential_revision':previous,**({'recovery_revision':previous_recovery,'totp_enabled':previous_totp} if profile else {})},new={'credential_revision':account.credential_revision,'sessions_revoked':True,**({'recovery_revision':profile.recovery_revision,'recovery_configured':False,'totp_enabled':False} if profile else {})})
         db.commit()
 
 

@@ -1,4 +1,4 @@
-# Trạng thái tích hợp — 01/12/2026
+# Trạng thái tích hợp — 02/12/2026
 
 Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không mở rộng các bản trong MMT. Đây là bản lab có các luồng tích hợp; chưa có đủ bằng chứng nghiệm thu toàn bộ rubric.
 
@@ -13,6 +13,8 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
+- 02/12: triển khai ngân sách nhóm SHA-256, nhiệm vụ thưởng một lần, báo cáo hôm nay/4/12 tuần, audit đầy đủ theo hồ sơ và TOTP có replay/throttle/recovery. Browser demo xác nhận giao → trẻ hoàn thành → duyệt thưởng, remaining 88 → 103 phút; lưu budget 45 phút và xem báo cáo 28 ngày. Có test migration/retention/xóa cho dữ liệu mới. Xem advanced-completion.md và team-acceptance.md; đây không phải nghiệm thu Windows/SCM/LAN.
+
 - 01/12: sửa tên/tuổi bé và tên thiết bị có revision, transaction, retry không trùng, audit đúng owner và migration DB cũ. Tách template quản lý/thiết bị/onboarding; thêm mục lục và bảo vệ bản nháp khi rời trang. Tổng 223 ca Python và 5 ca JavaScript đạt; xem workspace-management.md cho cách chạy và phạm vi browser QA.
 
 - Giao diện 27/11: đồng hồ riêng theo hồ sơ có endpoint số giây/quota read-only, phân quyền parent/child, ước tính có hạn hiệu lực và dừng khi mất kết nối/nghỉ. Có thanh kéo quota, nút về đầu trang, hiệu ứng nhấn/cuộn/focus và reduced-motion. 7 ca Python mới và 5 ca JavaScript đạt; xem ui-interactions.md cho giới hạn và browser QA.
@@ -23,7 +25,7 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 - Kiểm tra trực tiếp trên Windows hiện tại: Agent 48 giây/server 45 giây sau khoảng 50 giây, policy version mới tới sau 6,56 giây, báo cáo parent/child khớp; native adapter đóng đúng ứng dụng mẫu sau 5,015 giây và khóa màn hình một lần có xác nhận. DNS cổng 53 UDP/TCP và CNAME SafeSearch được thử thật; đã sửa forwarding với upstream không đáp TCP. Xem host-acceptance-2026-11-26.md để phân biệt smoke test với các tiêu chí còn chưa đo. Tài khoản OGKLab hiện đã có; SCM/SYSTEM và tray trong phiên đó chưa được nghiệm thu.
 
-- 223 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
+- 251 test pytest đạt trên Python 3.11/Windows. Có một cảnh báo deprecation TestClient/httpx.
 - Adapter giả cho khóa/đóng tiến trình; không thực thi những thao tác này trên máy hiện tại.
 - TLS và WSS có listener thật trên loopback trong test, CA/pin sai không gửi credential.
 - AES-GCM kiểm tra nonce/AAD/tamper, cache cũ và DPAPI roundtrip; server kiểm tra ciphertext và từ chối sửa.
@@ -55,7 +57,7 @@ Browser QA DB tạm cổng 8769: hủy rồi duyệt domain cho hai bé, kiểm 
 
 Đã bổ sung snapshot audit trước/sau cho avatar, profile tài khoản, credential/recovery revision, enrollment/rotation/revoke, policy khi cộng giờ và ACK; không ghi bí mật/hash verifier hoặc sao chép số điện thoại. Thu hồi cũng hủy mã ghép đang chờ; CLI recovery parent vô hiệu mã khôi phục cũ. Snapshot lịch sử thiếu dữ liệu không được dựng lại. Có test migration revision, chống lặp ACK và mã ghép sau revoke.
 
-Có manifest miễn chặn riêng cho trường học/dịch vụ khẩn cấp, kiểm tra cấu trúc trước startup; fixture không được tính là tên miền thực đã cấu hình. Chưa có manifest trường học/dịch vụ thực do operator duyệt trên máy này. Script prepare-acceptance chỉ tạo mẫu 21 ca NOT_RUN; các phép đo native foreground sau đó được ghi riêng trong biên bản host. Chưa có kết quả SCM/SYSTEM hoặc ACL thực tế để đánh dấu đạt.
+Có manifest miễn chặn riêng cho trường học/dịch vụ khẩn cấp, kiểm tra cấu trúc trước startup; fixture không được tính là tên miền thực đã cấu hình. Chưa có manifest trường học/dịch vụ thực do operator duyệt trên máy này. Script prepare-acceptance chỉ tạo mẫu 27 ca NOT_RUN; các phép đo native foreground sau đó được ghi riêng trong biên bản host. Chưa có kết quả SCM/SYSTEM hoặc ACL thực tế để đánh dấu đạt.
 
 Đăng ký phụ huynh có thông tin hồ sơ, consent, mã khôi phục dùng một lần, sửa thông tin riêng và thu hồi phiên đúng chủ tài khoản. Có test hai gia đình không đọc/sửa chéo, đăng ký/khôi phục đồng thời và migration DB/phiên cũ. Người đặt policy/lệnh/thông báo Agent lấy từ chủ tài khoản thực. Email/SMS xác minh chưa cấu hình; xóa tài khoản parent và mời thêm người cùng quản lý chưa có giao diện.
 

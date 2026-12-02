@@ -33,6 +33,11 @@ Policy key riêng cho thiết bị enrollment, không phụ thuộc access token
 |---|---|
 | server/app/main.py | API/view, policy/report, event và profile |
 | server/app/auth.py | Session, role, CSRF và throttle |
+| server/app/totp.py | TOTP, seed mã hóa, drift/replay, throttle và thu hồi phiên |
+| server/app/tasks.py | Nhiệm vụ/thưởng, chuyển trạng thái, transaction và cộng một lần |
+| server/app/reports.py | Báo cáo 1/7/28/84 ngày, tuần UTC+7 và audit có phân trang |
+| server/app/budgets.py | Snapshot nhóm tích lũy, merge bằng max và giới hạn theo thiết bị/ngày |
+| Agent/ogk_agent/group_budgets.py | Counter nhóm foreground theo SHA-256, cache/restart/offline và tổng/own từ policy |
 | server/app/profile_management.py | Đọc/sửa tên, tuổi hồ sơ và tên thiết bị; revision, ownership, audit nguyên tử |
 | server/app/family.py, time_status.py | Trạng thái gia đình và snapshot đồng hồ read-only |
 | server/app/templates/section-nav.html, device-picker.html, setup-guide.html | Điều hướng, chọn thiết bị và hướng dẫn bắt đầu |

@@ -83,7 +83,7 @@
       <label>Ứng dụng bị giới hạn <small>Mỗi dòng một process name</small>
         <textarea name="blocked_apps" rows="3">{{ policy.blocked_apps | join('\n') }}</textarea>
       </label>
-      <fieldset><legend>Luật ứng dụng theo SHA-256</legend><p>Nhận diện theo nội dung file, kể cả khi đổi tên. Luật cho phép cùng hash được ưu tiên.</p><div id="app-rules">{% for rule in policy.application_rules %}<div class="app-rule"><label>Tên ứng dụng<input data-field="name" value="{{ rule.name }}" maxlength="128" required></label><label>SHA-256<input data-field="sha256" value="{{ rule.sha256 }}" pattern="[a-fA-F0-9]{64}" maxlength="64" required></label><label>Hành động<select data-field="action"><option value="block" {% if rule.action=='block' %}selected{% endif %}>Hạn chế</option><option value="allow" {% if rule.action=='allow' %}selected{% endif %}>Cho phép</option></select></label><label>Lý do<input data-field="reason" value="{{ rule.reason }}" minlength="3" maxlength="250" required></label><button type="button" class="remove-app-rule">Xóa luật</button></div>{% endfor %}</div><button type="button" id="add-app-rule">Thêm luật ứng dụng</button></fieldset>
+      <fieldset><legend>Luật ứng dụng theo SHA-256</legend><p>Nhận diện theo nội dung file, kể cả khi đổi tên. Luật cho phép cùng hash được ưu tiên.</p><div id="app-rules">{% for rule in policy.application_rules %}<div class="app-rule"><label>Tên ứng dụng<input data-field="name" value="{{ rule.name }}" maxlength="128" required></label><label>SHA-256<input data-field="sha256" value="{{ rule.sha256 }}" pattern="[a-fA-F0-9]{64}" maxlength="64" required></label><label>Hành động<select data-field="action"><option value="block" {% if rule.action=='block' %}selected{% endif %}>Hạn chế</option><option value="allow" {% if rule.action=='allow' %}selected{% endif %}>Cho phép</option></select></label><label>Nhóm ứng dụng<select data-field="group">{% for group,label in app_groups.items() %}<option value="{{ group }}" {% if rule.get('group','unclassified')==group %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><label>Lý do<input data-field="reason" value="{{ rule.reason }}" minlength="3" maxlength="250" required></label><button type="button" class="remove-app-rule">Xóa luật</button></div>{% endfor %}</div><button type="button" id="add-app-rule">Thêm luật ứng dụng</button></fieldset>
       <label>Tên miền bị giới hạn <small>Chỉ hostname, không nhập URL đầy đủ</small>
         <textarea name="blocked_domains" rows="3">{{ policy.blocked_domains | join('\n') }}</textarea>
       </label>
@@ -95,6 +95,7 @@
       <p>Miễn chặn cố định do operator lab đặt: {{ policy.permanent_safe_domains | join(', ') }}. Dashboard không gỡ các miền này.</p>
       <label><input type="checkbox" name="safe_search" {% if policy.safe_search %}checked{% endif %}>Bật SafeSearch cho Google/YouTube</label>
       <details><summary>Chính sách sáu nhóm miền</summary>{% for key,label in [('education','Giáo dục'),('entertainment','Giải trí'),('social','Mạng xã hội'),('games','Trò chơi'),('age_inappropriate','Không phù hợp lứa tuổi'),('unclassified','Chưa phân loại')] %}<label>{{ label }}<select data-category="{{ key }}"><option value="allow" {% if policy.category_actions.get(key,'allow')=='allow' %}selected{% endif %}>Cho phép</option><option value="block" {% if policy.category_actions.get(key)=='block' %}selected{% endif %}>Hạn chế</option></select></label>{% endfor %}</details>
+<details><summary>Ngân sách theo nhóm ứng dụng</summary><p>Để trống để không giới hạn riêng. Vẫn theo quota/lịch chung; gán nhóm cho từng rule SHA-256. Chọn hành động Cho phép để ứng dụng chạy tới hết ngân sách; rule Hạn chế vẫn chặn ngay.</p><div class="budget-input-grid">{% for group,label in app_groups.items() %}<label>{{ label }} (phút/ngày)<input type="number" min="1" max="1440" data-group-limit="{{ group }}" value="{{ (policy.application_budgets|default({})).get(group) or '' }}" placeholder="Không giới hạn riêng"></label>{% endfor %}</div></details>
       <p class="form-status" id="policy-status"></p>
     </form>
   </article>
@@ -105,7 +106,7 @@
   </article>
 </section>
 
-<section class="content-grid equal">
+<section class="content-grid">
   <article class="panel">
     <div class="panel-heading"><div><span class="eyebrow">Dữ liệu tối thiểu</span><h2>Sự kiện gần đây</h2></div></div>
     <div class="table-wrap"><table>
@@ -113,12 +114,7 @@
       <tbody>{% for event in events %}<tr><td>{{ event.occurred_at.strftime('%d/%m %H:%M') }}</td><td>{{ event.event_type }}</td><td>{{ event.subject }}</td><td>{{ (event.duration_sec / 60) | round }}p</td></tr>{% endfor %}</tbody>
     </table></div>
   </article>
-  <article class="panel">
-    <div class="panel-heading"><div><span class="eyebrow">Minh bạch hai chiều</span><h2>Nhật ký thay đổi</h2></div></div>
-    <ol class="audit-list" id="live-policy-audit">
-      {% for audit in audits %}<li><strong>{{ audit.action }}</strong><span>{{ audit.actor }} · {{ audit.source_ip }} · {{ audit.created_at.strftime('%d/%m %H:%M') }} UTC</span><details><summary>Chi tiết thay đổi</summary><p>Trước: {{ audit.old_value_json }}</p><p>Sau: {{ audit.new_value_json }}</p></details></li>{% endfor %}
-    </ol>
-  </article>
+
 </section>
 {% endblock %}
 

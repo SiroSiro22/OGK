@@ -71,6 +71,7 @@ class RecoverInput(BaseModel):
 
 
 class PasswordProof(BaseModel):
+    totp_code:str=Field(default='',max_length=6)
     model_config=ConfigDict(extra='forbid')
     current_password:str=Field(min_length=1,max_length=128)
 
@@ -153,11 +154,12 @@ def install_registration(app,templates):
             profile=db.get(ParentProfile,payload.email)
             if not profile or not profile.recovery_hash or not hmac.compare_digest(profile.recovery_hash,digest(payload.recovery_code)):raise HTTPException(401,'Email hoặc mã khôi phục không đúng, hoặc mã đã được dùng.')
             account=db.get(LoginAccount,payload.email)
-            previous={'credential_revision':account.credential_revision,'recovery_revision':profile.recovery_revision}
+            previous={'credential_revision':account.credential_revision,'recovery_revision':profile.recovery_revision,'totp_enabled':bool(profile.totp_secret)}
+            profile.totp_secret=None;profile.totp_pending=None;profile.totp_pending_until=None;profile.totp_last_counter=-1
             account.password_hash=password_hash(payload.new_password);account.credential_revision+=1
             code=issue_recovery(profile)
             db.execute(delete(WebSession).where(WebSession.identity==payload.email))
-            change(db,actor=payload.email,owner=payload.email,action='parent_recovered',entity='account',entity_id=payload.email,old=previous,new={'credential_revision':account.credential_revision,'recovery_revision':profile.recovery_revision,'sessions_revoked':True})
+            change(db,actor=payload.email,owner=payload.email,action='parent_recovered',entity='account',entity_id=payload.email,old=previous,new={'credential_revision':account.credential_revision,'recovery_revision':profile.recovery_revision,'sessions_revoked':True,'totp_enabled':False})
             db.commit()
         response=JSONResponse({'recovered':True,'recovery_code':code,'login_url':'/login'})
         if request.state.identity==payload.email:response.delete_cookie('ogk_session')
@@ -200,6 +202,8 @@ def install_registration(app,templates):
             from .request_workflow import begin_write
             begin_write(db);db.refresh(row)
             if not verify(payload.current_password,db.get(LoginAccount,row.identity).password_hash):raise HTTPException(401,'Mật khẩu hiện tại không đúng.')
+            from .totp import login_totp
+            if not login_totp(row,payload.totp_code,utc_now()):raise HTTPException(401,'Cần mã hai bước mới, chưa dùng, để tạo mã khôi phục khác.')
             previous=row.recovery_revision
             code=issue_recovery(row)
             change(db,actor=row.identity,owner=row.identity,action='recovery_code_rotated',entity='account',entity_id=row.identity,old={'recovery_revision':previous},new={'recovery_revision':row.recovery_revision})

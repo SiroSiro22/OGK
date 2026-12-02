@@ -21,6 +21,7 @@ class EncryptedText(TypeDecorator):
 
 
 FIELDS={'children':['name'],'devices':['name'],'policies':['blocked_apps_json','blocked_domains_json','safe_domains_json','weekly_slots_json','application_rules_json','dns_options_json'],'usage_events':['subject'],'child_requests':['subject','reason','parent_response'],'audit_logs':['actor','old_value_json','new_value_json'],'device_commands':['reason']}
+FIELDS['policies'].append('application_budgets_json')
 
 
 def migrate_sensitive_text(engine):
@@ -30,6 +31,7 @@ def migrate_sensitive_text(engine):
         commands_legacy=connection.execute(text("SELECT value FROM app_settings WHERE key='encryption_v2'")).first() is None
         ip_legacy=connection.execute(text("SELECT value FROM app_settings WHERE key='encryption_v3'")).first() is None
         resolution_legacy=connection.execute(text("SELECT value FROM app_settings WHERE key='encryption_v4'")).first() is None
+        budgets_legacy=connection.execute(text("SELECT value FROM app_settings WHERE key='encryption_app_budgets_v1'")).first() is None
         fields={table:list(columns) for table,columns in FIELDS.items()}
         fields['audit_logs'].append('source_ip')
         fields['child_requests'].append('resolution_json')
@@ -41,12 +43,14 @@ def migrate_sensitive_text(engine):
                     if value is None:continue
                     context=table+'.'+column
                     upgrade=legacy or (table=='device_commands' and commands_legacy) or (table=='audit_logs' and column=='source_ip' and ip_legacy) or (table=='child_requests' and column=='resolution_json' and resolution_legacy)
+                    upgrade=upgrade or (table=='policies' and column=='application_budgets_json' and budgets_legacy)
                     plaintext=cipher().decode(value,context,legacy=upgrade)
                     if upgrade:connection.execute(text(f'UPDATE {table} SET {column}=:value WHERE id=:id'),{'value':cipher().encode(plaintext,context),'id':row['id']})
         if legacy:connection.execute(text("INSERT INTO app_settings(key,value) VALUES ('encryption_v1','1')"))
         if commands_legacy:connection.execute(text("INSERT INTO app_settings(key,value) VALUES ('encryption_v2','1')"))
         if ip_legacy:connection.execute(text("INSERT INTO app_settings(key,value) VALUES ('encryption_v3','1')"))
         if resolution_legacy:connection.execute(text("INSERT INTO app_settings(key,value) VALUES ('encryption_v4','1')"))
+        if budgets_legacy:connection.execute(text("INSERT INTO app_settings(key,value) VALUES ('encryption_app_budgets_v1','1')"))
     if legacy or commands_legacy or ip_legacy or resolution_legacy:
         with engine.connect() as connection:
             connection.exec_driver_sql('PRAGMA secure_delete=ON')

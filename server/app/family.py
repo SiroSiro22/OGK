@@ -4,6 +4,7 @@ from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from .models import Child, Device, DeviceCredential, ChildRequest, UsageEvent, Policy, AuditLog, utc_now
+from .models import FamilyTask
 
 AVATARS={'cat':'🐱','dog':'🐶','rabbit':'🐰','panda':'🐼','bear':'🐻','fox':'🦊','robot':'🤖','astronaut':'🧑‍🚀'}
 
@@ -57,4 +58,6 @@ def install_family(app,get_db,get_child,used_today,policy_payload):
             rows.append({'id':child.id,'name':child.name,'avatar':child.avatar,'icon':AVATARS.get(child.avatar,'🐱'),'devices':snapshots,'status':freshest[0]['text'] if freshest else 'Chưa có thiết bị','online':any(row['online'] for row in snapshots),'used_seconds':used,'remaining_minutes':max(0,snapshot['effective_limit_minutes']-round(used/60))})
         pending=db.scalars(select(ChildRequest).where(ChildRequest.status=='pending').order_by(ChildRequest.created_at.desc(),ChildRequest.id.desc()).limit(100))
         requests=[{'id':row.id,'child_id':row.child_id,'kind':row.kind,'subject':row.subject,'requested_minutes':row.requested_minutes} for row in pending]
-        return {'children':rows,'pending_requests':requests,'server_time':now.isoformat()+'Z'}
+        waiting=db.scalars(select(FamilyTask).where(FamilyTask.status=='submitted').order_by(FamilyTask.created_at.desc()).limit(100))
+        tasks=[{'id':row.id,'child_id':row.child_id,'title':row.title,'reward_minutes':row.reward_minutes} for row in waiting]
+        return {'children':rows,'pending_requests':requests,'pending_tasks':tasks,'server_time':now.isoformat()+'Z'}

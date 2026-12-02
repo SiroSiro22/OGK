@@ -38,6 +38,10 @@ def make_session_factory(url: str | None = None) -> sessionmaker[Session]:
                 for name,definition in additions.items():
                     if name not in present:connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {definition}'))
         with engine.begin() as connection:
+            for table,column,definition in [('policies','application_budgets_json',"TEXT NOT NULL DEFAULT '{}'"),('parent_profiles','totp_secret','TEXT'),('parent_profiles','totp_pending','TEXT'),('parent_profiles','totp_pending_until','DATETIME'),('parent_profiles','totp_last_counter','INTEGER NOT NULL DEFAULT -1')]:
+                if column not in {item['name'] for item in inspect(engine).get_columns(table)}:
+                    connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {column} {definition}'))
+        with engine.begin() as connection:
             for table,column,definition in (('children','profile_revision','INTEGER NOT NULL DEFAULT 1'),('devices','profile_revision','INTEGER NOT NULL DEFAULT 1'),('children','avatar',"TEXT NOT NULL DEFAULT 'cat'"),('devices','activity',"TEXT NOT NULL DEFAULT 'unknown'"),('devices','credential_revision','INTEGER NOT NULL DEFAULT 0'),('login_accounts','credential_revision','INTEGER NOT NULL DEFAULT 1'),('parent_profiles','recovery_revision','INTEGER NOT NULL DEFAULT 0'),('parent_profiles','profile_revision','INTEGER NOT NULL DEFAULT 1')):
                 if column not in {item['name'] for item in inspect(engine).get_columns(table)}:
                     connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {column} {definition}'))

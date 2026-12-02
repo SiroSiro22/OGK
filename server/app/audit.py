@@ -3,6 +3,7 @@ import json
 from .models import AuditLog
 
 SECRET_FIELDS={'password','password_hash','current_password','new_password','password_confirm','pin','device_token','refresh_token','cleanup_token','token_hash','policy_key','recovery_code','recovery_hash','code','code_hash','signature'}
+SECRET_FIELDS.update({'totp_secret','totp_pending','totp_code','provisioning_uri','secret'})
 
 
 def _check(value):

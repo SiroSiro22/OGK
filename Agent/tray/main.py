@@ -105,7 +105,10 @@ class AgentWindow:
                 message,policy=value;self.status.set(message)
                 if policy:self.remaining.set(f"Thời gian còn lại: {policy.get('remaining_minutes','?')} phút")
                 else:self.remaining.set('Thời gian còn lại: đang chờ xác nhận')
-                if self.tray_ready and any(marker in message for marker in ('Còn không quá','ân hạn','Ngoài lịch','Ứng dụng','bị hạn chế','đồng hồ lùi')):
+                critical=any(marker in message for marker in ('ân hạn','Ngoài lịch','Ứng dụng','bị hạn chế','Khóa theo yêu cầu','Hết quota'))
+                if critical:
+                    self.root.deiconify();self.root.lift()
+                if self.tray_ready and (critical or any(marker in message for marker in ('Còn không quá','đồng hồ lùi'))):
                     try:self.tray_icon.notify(message,'OGK · Trạng thái và lý do')
                     except Exception:self.tray_ready=False
         if self.ui_alive: self.root.after(100,self.heartbeat)

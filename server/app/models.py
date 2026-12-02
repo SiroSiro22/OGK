@@ -56,6 +56,10 @@ class ParentProfile(Base):
     recovery_hash: Mapped[str]=mapped_column(String(64),default='')
     recovery_revision: Mapped[int]=mapped_column(Integer,default=0)
     profile_revision: Mapped[int]=mapped_column(Integer,default=1)
+    totp_secret: Mapped[str | None]=mapped_column(EncryptedText('parent_profiles.totp_secret'),nullable=True)
+    totp_pending: Mapped[str | None]=mapped_column(EncryptedText('parent_profiles.totp_pending'),nullable=True)
+    totp_pending_until: Mapped[datetime | None]=mapped_column(DateTime,nullable=True)
+    totp_last_counter: Mapped[int]=mapped_column(Integer,default=-1)
     created_at: Mapped[datetime]=mapped_column(DateTime,default=utc_now)
     consented_at: Mapped[datetime|None]=mapped_column(DateTime,nullable=True)
 
@@ -150,6 +154,7 @@ class Policy(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     application_rules_json: Mapped[str] = mapped_column(EncryptedText('policies.application_rules_json'),default='[]')
     dns_options_json: Mapped[str] = mapped_column(EncryptedText('policies.dns_options_json'),default='{}')
+    application_budgets_json: Mapped[str] = mapped_column(EncryptedText('policies.application_budgets_json'),default='{}')
     warning_minutes: Mapped[int] = mapped_column(Integer, default=15)
     allowed_start: Mapped[str] = mapped_column(String(5), default="06:00")
     allowed_end: Mapped[str] = mapped_column(String(5), default="22:00")
@@ -223,4 +228,29 @@ class AuditLog(Base):
     old_value_json: Mapped[str] = mapped_column(EncryptedText('audit_logs.old_value_json'), default="{}")
     new_value_json: Mapped[str] = mapped_column(EncryptedText('audit_logs.new_value_json'), default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+
+
+class FamilyTask(Base):
+    __tablename__ = 'family_tasks'
+    __table_args__ = {'sqlite_autoincrement':True}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey('children.id',ondelete='CASCADE'),index=True)
+    title: Mapped[str] = mapped_column(EncryptedText('family_tasks.title'))
+    description: Mapped[str] = mapped_column(EncryptedText('family_tasks.description'),default='')
+    reward_minutes: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16),default='assigned')
+    child_note: Mapped[str] = mapped_column(EncryptedText('family_tasks.child_note'),default='')
+    parent_response: Mapped[str] = mapped_column(EncryptedText('family_tasks.parent_response'),default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime,default=utc_now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime,nullable=True)
+    create_key: Mapped[str] = mapped_column(String(80),unique=True)
+
+
+class AppGroupUsage(Base):
+    __tablename__ = 'app_group_usage'
+    device_id: Mapped[str] = mapped_column(ForeignKey('devices.id',ondelete='CASCADE'),primary_key=True)
+    day: Mapped[str] = mapped_column(String(10),primary_key=True)
+    group: Mapped[str] = mapped_column(String(32),primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey('children.id',ondelete='CASCADE'),index=True)
+    seconds: Mapped[int] = mapped_column(Integer,default=0)
 

@@ -49,6 +49,6 @@ Receipt xóa theo request nhờ foreign-key cascade khi retention 90 ngày hoặ
 
 ## Kiểm chứng
 
-223 test toàn bộ đạt ngày 01/12/2026. Các ca mới kiểm tra DNS exact/subdomain/category, HMAC policy, miền IDNA/dài 253 ký tự, đầu vào không hợp lệ, hash allow chỉ đúng ứng dụng, deny không sửa luật, retry/concurrent grant, submission alias, stale version, danh sách allow đầy rollback, scope/pagination, dữ liệu cũ, AES-GCM và receipt retention/xóa.
+251 test toàn bộ đạt ngày 02/12/2026. Các ca mới kiểm tra DNS exact/subdomain/category, HMAC policy, miền IDNA/dài 253 ký tự, đầu vào không hợp lệ, hash allow chỉ đúng ứng dụng, deny không sửa luật, retry/concurrent grant, submission alias, stale version, danh sách allow đầy rollback, scope/pagination, dữ liệu cũ, AES-GCM và receipt retention/xóa.
 
 Browser QA trên DB demo tạm cổng 8767: tạo báo chặn miền → parent nhận tự động → duyệt → blocked_domains còn other.example, safe_domains có games.example → trẻ nhận phản hồi và luật mới không reload. Đã kiểm tra cộng 30 phút, từ chối giữ luật, app SHA-256 đổi sang allow, bộ lọc, bộ đếm và giữ bản nháp. Form luật cũ bị 409, chủ động tải bản mới thành công. Không khóa Windows, terminate app hoặc đổi DNS adapter thật trong lần kiểm tra này.

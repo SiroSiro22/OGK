@@ -11,12 +11,13 @@ const toast = (message, isError = false) => {
 const lines = (value) => value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
 const buildApplicationRule = (rule = {}) => {
   const row=document.createElement('div');row.className='app-rule';
-  for(const [field,text] of [['name','Tên ứng dụng'],['sha256','SHA-256'],['action','Hành động'],['reason','Lý do']]){
+  for(const [field,text] of [['name','Tên ứng dụng'],['sha256','SHA-256'],['action','Hành động'],['group','Nhóm ứng dụng'],['reason','Lý do']]){
     const label=document.createElement('label');label.textContent=text;
-    const input=document.createElement(field==='action'?'select':'input');input.dataset.field=field;
-    if(field==='action'){for(const [value,title] of [['block','Hạn chế'],['allow','Cho phép']]){const option=document.createElement('option');option.value=value;option.textContent=title;input.append(option);}}
+    const input=document.createElement(['action','group'].includes(field)?'select':'input');input.dataset.field=field;
+    if(field==='group'){for(const [value,title] of Object.entries({education:'Học tập',entertainment:'Giải trí',social:'Mạng xã hội',games:'Trò chơi',age_inappropriate:'Không phù hợp lứa tuổi',unclassified:'Chưa phân loại'})){const option=document.createElement('option');option.value=value;option.textContent=title;input.append(option);}}
+    else if(field==='action'){for(const [value,title] of [['block','Hạn chế'],['allow','Cho phép']]){const option=document.createElement('option');option.value=value;option.textContent=title;input.append(option);}}
     else{input.required=true;input.maxLength=field==='sha256'?64:field==='name'?128:250;if(field==='sha256')input.pattern='[a-fA-F0-9]{64}';if(field==='reason')input.minLength=3;}
-    input.value=rule[field]??(field==='action'?'block':'');label.append(input);row.append(label);
+    input.value=rule[field]??(field==='action'?'block':field==='group'?'unclassified':'');label.append(input);row.append(label);
   }
   const remove=document.createElement('button');remove.type='button';remove.className='remove-app-rule';remove.textContent='Xóa luật';row.append(remove);return row;
 };
@@ -50,17 +51,6 @@ document.querySelectorAll('[data-device-command]').forEach(button=>button.addEve
 }));
 const commandList=document.querySelector('#command-history');
 if(commandList){const update=async()=>{try{const response=await fetch(`/api/devices/${commandList.dataset.deviceId}/commands`);const rows=await response.json();if(!response.ok)return;commandList.replaceChildren();for(const row of rows){const node=document.createElement('li');node.textContent=`${row.kind}: ${{pending:'Đang chờ',applied:'Đã áp dụng',preview:'Preview, không thực thi',failed:'Chưa thực hiện được',expired:'Hết hạn'}[row.status]} · ${row.reason}`;commandList.append(node);}}catch{}};update();setInterval(update,2000);}
-if(sharedReport){(async()=>{try{
-  const response=await fetch(`/api/children/${sharedReport.dataset.childId}/report`);const data=await response.json();if(!response.ok)throw new Error(data.detail);
-  document.querySelector('#report-status').textContent=`Tổng: ${Math.floor(data.total_seconds/60)} phút`;
-  for(const day of data.days){const row=document.createElement('tr');for(const value of [day.date,Math.floor(day.duration_sec/60)]){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}document.querySelector('#report-days').append(row);}
-  for(const app of data.top_apps){const row=document.createElement('li');row.textContent=`${app.name}: ${Math.floor(app.duration_sec/60)} phút`;document.querySelector('#report-apps').append(row);}
-  const heading=document.createElement('h3');heading.textContent='10 miền được ghi nhận nhiều nhất';sharedReport.append(heading);
-  const domainList=document.createElement('ul');sharedReport.append(domainList);
-  for(const domain of data.top_domains||[]){const row=document.createElement('li');row.textContent=`${domain.name}: ${domain.observations} lượt ghi nhận`;domainList.append(row);}
-  const summary=document.createElement('p');summary.textContent=`${data.blocked_observations||0} lượt hạn chế được ghi nhận. DNS lấy mẫu tối đa một lượt/miền/loại/phút.`;sharedReport.append(summary);
-}catch(error){document.querySelector('#report-status').textContent=error.message;}})();}
-
 const policyForm = document.getElementById("policy-form");
 if (policyForm) {
   const rulesNode=document.querySelector('#app-rules');
@@ -79,6 +69,7 @@ if (policyForm) {
     policyForm.querySelectorAll('[data-category]').forEach(input=>input.value=policy.category_actions[input.dataset.category]);
     policyForm.querySelectorAll('[data-day][data-slot]').forEach(input=>input.checked=policy.weekly_slots[Number(input.dataset.day)][Number(input.dataset.slot)]);
     rulesNode.replaceChildren(...policy.application_rules.map(buildApplicationRule));
+    policyForm.querySelectorAll('[data-group-limit]').forEach(input=>input.value=policy.application_budgets?.[input.dataset.groupLimit]??'');
     policyForm.dataset.version=policy.version;dirty=false;reload.hidden=true;statusNode.textContent=`Đang hiển thị luật phiên bản ${policy.version}. Agent nhận ở lần đồng bộ kế tiếp.`;
     document.dispatchEvent(new Event('ogk:policy-loaded'));
   }};
@@ -100,6 +91,7 @@ if (policyForm) {
     const form = new FormData(policyForm);
     const payload = {
       expected_version:Number(policyForm.dataset.version),
+      application_budgets:Object.fromEntries([...policyForm.querySelectorAll('[data-group-limit]')].map(input=>[input.dataset.groupLimit,input.value===''?null:Number(input.value)])),
       application_rules:Array.from(rulesNode.querySelectorAll('.app-rule'),row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-field]'),input=>[input.dataset.field,input.value]))),
       safe_search:form.has('safe_search'),
       category_actions:Object.fromEntries(Array.from(policyForm.querySelectorAll('[data-category]'),input=>[input.dataset.category,input.value])),

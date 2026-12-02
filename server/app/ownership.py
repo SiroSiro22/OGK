@@ -2,6 +2,7 @@
 from sqlalchemy import event,select
 from sqlalchemy.orm import Session,with_loader_criteria
 from .models import Child,Device,Policy,UsageEvent,ChildRequest,AuditLog,DataDeletion,DeviceCommand,ParentProfile
+from .models import FamilyTask,AppGroupUsage
 
 
 @event.listens_for(Session,'do_orm_execute')
@@ -16,6 +17,6 @@ def isolate_household(state):
     children=select(Child.id).where(condition)
     devices=select(Device.id).where(Device.child_id.in_(children))
     options=[with_loader_criteria(Child,condition,include_aliases=True)]
-    for model in (Device,Policy,UsageEvent,ChildRequest):options.append(with_loader_criteria(model,model.child_id.in_(children),include_aliases=True))
+    for model in (Device,Policy,UsageEvent,ChildRequest,FamilyTask,AppGroupUsage):options.append(with_loader_criteria(model,model.child_id.in_(children),include_aliases=True))
     options.extend([with_loader_criteria(DeviceCommand,DeviceCommand.device_id.in_(devices),include_aliases=True),with_loader_criteria(AuditLog,AuditLog.owner_identity==owner,include_aliases=True),with_loader_criteria(DataDeletion,DataDeletion.owner_identity==owner,include_aliases=True),with_loader_criteria(ParentProfile,ParentProfile.identity==owner,include_aliases=True)])
     state.statement=state.statement.options(*options)

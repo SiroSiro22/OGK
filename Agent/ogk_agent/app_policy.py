@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PROTECTED={'system','registry','idle','csrss.exe','winlogon.exe','wininit.exe','services.exe','lsass.exe','svchost.exe','smss.exe','dwm.exe','explorer.exe','taskmgr.exe','sihost.exe','fontdrvhost.exe','conhost.exe','python.exe','pythonw.exe','powershell.exe','pwsh.exe'}
+APP_GROUP_LABELS={'education':'Học tập','entertainment':'Giải trí','social':'Mạng xã hội','games':'Trò chơi','age_inappropriate':'Không phù hợp lứa tuổi','unclassified':'Chưa phân loại'}
 
 
 def file_sha256(path):
@@ -42,11 +43,14 @@ class ApplicationController:
         self.previewed=set()
         self.completed=set()
 
-    def tick(self,snapshots,rules,now,*,username,valid,visible,enabled,notify,terminate,record,updated_by='Phụ huynh'):
+    def tick(self,snapshots,rules,now,*,username,valid,visible,enabled,notify,terminate,record,updated_by='Phụ huynh',exhausted_groups=None):
         current={}
         for snapshot in snapshots:
             if not valid or not visible or not username or snapshot.username.casefold()!=username.casefold() or protected(snapshot): continue
             rule=resolve_rule(rules,snapshot.sha256)
+            group=(rule or {}).get('group','unclassified')
+            if group in (exhausted_groups or set()) and (not rule or rule['action']!='block'):
+                rule={**(rule or {}),'action':'block','reason':'Đã hết ngân sách thời gian của nhóm '+APP_GROUP_LABELS.get(group,group)}
             if not rule or rule['action']!='block': continue
             key=(snapshot.pid,snapshot.created,snapshot.sha256,rule['reason'])
             current[key]=self.pending.get(key,now)

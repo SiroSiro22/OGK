@@ -6,17 +6,21 @@
   const el=(tag,text,css)=>{const item=document.createElement(tag);if(text!==undefined)item.textContent=text;if(css)item.className=css;return item;};
   const shortName=name=>name.replace(/^bé\s+/iu,'');
   const errorText=data=>typeof data.detail==='string'?data.detail:(data.detail||[]).map(row=>row.msg).join('; ');
+  const noticeText=(child,item)=>`${child.icon} Bé ${shortName(child.name)} ${item.kind==='task'?`đã hoàn thành “${item.title}”, chờ duyệt ${item.reward_minutes} phút thưởng`:item.kind==='extra_time'?`muốn xin thêm ${item.requested_minutes} phút`:`muốn bỏ chặn ${item.subject}`}`;
   function notify(){
-    const ids=new Set(pending.map(item=>item.id));for(const notice of area.querySelectorAll('[data-notification-id]'))if(!ids.has(Number(notice.dataset.notificationId)))notice.remove();
-    const target=document.querySelector('#request-list'),rect=target?.getBoundingClientRect();
-    const visible=rect&&rect.top<innerHeight&&rect.bottom>0;
+    const ids=new Set(pending.map(item=>item.noticeKey));
+    for(const key of seen)if(!ids.has(key))seen.delete(key);
+    for(const notice of area.querySelectorAll('[data-notification-key]'))if(!ids.has(notice.dataset.notificationKey))notice.remove();
     for(const item of pending){
-      const same=String(item.child_id)===panel?.dataset.selectedChild;if(same&&visible){seen.add(item.id);for(const notice of area.querySelectorAll('[data-notification-id]'))if(Number(notice.dataset.notificationId)===item.id)notice.remove();continue;}
-      if(seen.has(item.id)||area.children.length>=4)continue;
-      const child=family.find(row=>row.id===item.child_id);if(!child)continue;seen.add(item.id);
-      const notice=el('section',undefined,'family-notice');notice.dataset.notificationId=item.id;
-      notice.append(el('strong',`${child.icon} Bé ${shortName(child.name)} ${item.kind==='extra_time'?`muốn xin thêm ${item.requested_minutes} phút`:`muốn bỏ chặn ${item.subject}`}`));
-      const link=el('a','Xem yêu cầu','button small');link.href=`/?child_id=${child.id}#requests-panel`;
+      const key=item.noticeKey,target=document.querySelector(item.kind==='task'?'#tasks-section':'#request-list'),rect=target?.getBoundingClientRect();
+      const visible=rect&&rect.top<innerHeight&&rect.bottom>0;
+      const same=String(item.child_id)===panel?.dataset.selectedChild;
+      if(same&&visible){seen.add(key);for(const notice of area.querySelectorAll('[data-notification-key]'))if(notice.dataset.notificationKey===key)notice.remove();continue;}
+      if(seen.has(key)||area.children.length>=4)continue;
+      const child=family.find(row=>row.id===item.child_id);if(!child)continue;seen.add(key);
+      const notice=el('section',undefined,'family-notice');notice.dataset.notificationKey=key;
+      notice.append(el('strong',noticeText(child,item)));
+      const link=el('a',item.kind==='task'?'Xem nhiệm vụ':'Xem yêu cầu','button small');link.href=`/?child_id=${child.id}${item.kind==='task'?'#tasks-section':'#requests-panel'}`;
       const close=el('button','×','notice-close');close.type='button';close.setAttribute('aria-label','Đóng thông báo');close.addEventListener('click',()=>notice.remove());notice.append(link,close);area.append(notice);
     }
   }
@@ -33,12 +37,12 @@
       return card;
     }));
     notify();
-    for(const notice of area.querySelectorAll('[data-notification-id]')){
-      const item=pending.find(item=>item.id===Number(notice.dataset.notificationId)),child=family.find(child=>child.id===item?.child_id);
-      if(child)notice.querySelector('strong').textContent=`${child.icon} Bé ${shortName(child.name)} ${item.kind==='extra_time'?`muốn xin thêm ${item.requested_minutes} phút`:`muốn bỏ chặn ${item.subject}`}`;
+    for(const notice of area.querySelectorAll('[data-notification-key]')){
+      const item=pending.find(item=>item.noticeKey===notice.dataset.notificationKey),child=family.find(child=>child.id===item?.child_id);
+      if(child)notice.querySelector('strong').textContent=noticeText(child,item);
     }
   }
-  async function refresh(){if(busy)return;busy=true;try{const response=await fetch('/api/family');if(!response.ok)throw new Error(response.status===404?'Server chưa nạp bản cập nhật. Hãy dừng rồi chạy lại run-server.ps1.':'Chưa cập nhật được trạng thái gia đình.');const data=await response.json();family=data.children;pending=data.pending_requests;window.ogkFamily=family;render();document.querySelector('#family-status')?.replaceChildren('Cập nhật mỗi 5 giây · Thời gian tính từ Agent của từng bé.');}catch(error){document.querySelector('#family-status')?.replaceChildren(`${error.message} Trạng thái hiển thị có thể đã cũ.`);}finally{busy=false;}}
+  async function refresh(){if(busy)return;busy=true;try{const response=await fetch('/api/family');if(!response.ok)throw new Error(response.status===404?'Server chưa nạp bản cập nhật. Hãy dừng rồi chạy lại run-server.ps1.':'Chưa cập nhật được trạng thái gia đình.');const data=await response.json();family=data.children;pending=[...data.pending_requests.map(item=>({...item,noticeKey:'request-'+item.id})),...(data.pending_tasks||[]).map(item=>({...item,kind:'task',noticeKey:'task-'+item.id}))];window.ogkFamily=family;render();document.querySelector('#family-status')?.replaceChildren('Cập nhật mỗi 5 giây · Thời gian tính từ Agent của từng bé.');}catch(error){document.querySelector('#family-status')?.replaceChildren(`${error.message} Trạng thái hiển thị có thể đã cũ.`);}finally{busy=false;}}
   window.ogkConfirmUnblock=async(item,hash)=>{
     const response=await fetch('/api/family');if(!response.ok)throw new Error('Không tải được danh sách bé để xác nhận.');family=(await response.json()).children;
     const child=family.find(row=>row.id===item.child_id);if(!child)throw new Error('Không tìm thấy hồ sơ trẻ.');

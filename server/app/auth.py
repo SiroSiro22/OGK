@@ -94,9 +94,11 @@ def install_auth(app, templates):
                         return JSONResponse({"detail":"Cần đăng nhập"}, status_code=401)
                     return RedirectResponse("/login", status_code=303)
                 if session.role == "child":
-                    match = re.fullmatch(r"/child-view/(\d+)|/api/children/(\d+)/(requests|report|time-status)", path)
+                    match = re.fullmatch(r"/child-view/(\d+)|/api/children/(\d+)/(requests|report|time-status|tasks|audit|budgets)", path)
                     allowed = bool(match and int(match.group(1) or match.group(2)) == session.child_id)
-                    if match and match.group(3) in ('report','time-status') and request.method!='GET': allowed=False
+                    if match and match.group(3) in ('report','time-status','audit','budgets') and request.method!='GET': allowed=False
+                    task_match=re.fullmatch(r'/api/children/(\d+)/tasks/(\d+)',path)
+                    if task_match and int(task_match.group(1))==session.child_id and request.method=='POST':allowed=True
                     if path != "/auth/logout" and not allowed:
                         return JSONResponse({"detail":"Không có quyền truy cập"}, status_code=403)
                 if session.role=='admin' and path not in ('/admin','/auth/logout','/auth/change-password'):
@@ -146,12 +148,17 @@ def install_auth(app, templates):
         now = utc_now()
         keys = [digest("account:" + identity), digest("ip:" + (request.client.host if request.client else "unknown"))]
         with factory() as db:
+            from .request_workflow import begin_write
+            begin_write(db)
             attempts = [db.get(LoginAttempt, key) for key in keys]
             if any(row and row.locked_until and row.locked_until > now for row in attempts):
                 return JSONResponse({"detail":"Tạm khóa đăng nhập. Thử lại sau 15 phút."}, status_code=429, headers={"Retry-After":"900"})
             account = db.get(LoginAccount, identity)
             role_valid=(role=='admin' and identity=='admin@ogk.local') or (role=='parent' and db.get(ParentProfile,identity) is not None and identity!='admin@ogk.local') or child
             credential_valid=verify(password,account.password_hash if account else unknown_account_hash)
+            if credential_valid and role=='parent':
+                from .totp import login_totp
+                credential_valid=login_totp(db.get(ParentProfile,identity),str(data.get('totp_code','')),now)
             if not role_valid or not account or not credential_valid:
                 for key, row in zip(keys, attempts):
                     if row is None:

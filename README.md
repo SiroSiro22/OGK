@@ -2,7 +2,7 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
-Bản tích hợp lab đã có 223 test đạt ngày 01/12/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: khóa tự động theo quota/grace/lịch, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
+Bản tích hợp lab đã có 251 test đạt ngày 02/12/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: khóa tự động theo quota/grace/lịch, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
 
 Đã bổ sung lượt quota ba phút ở preview trên máy thật: grace bắt đầu ở 181 giây sử dụng, kéo dài 60,329 giây; đóng/mở Agent giữa grace không đặt lại quota hoặc mốc ân hạn. Đã quan sát cảnh báo một phút, thử ngưỡng 10/5 qua thay đổi policy và quyết định ngoài lịch. Cờ khóa vẫn tắt trong lượt này, nên chưa nghiệm thu khóa tự động do quota/lịch.
 
@@ -40,7 +40,7 @@ Chọn đúng vai trò khi đăng nhập. Giá trị trên chỉ áp dụng lầ
 
 Để dùng tài khoản riêng, chọn **Đăng ký phụ huynh** tại trang đăng nhập hoặc mở [trang đăng ký](http://127.0.0.1:8000/register). Nhập họ tên, email, số điện thoại tùy chọn, vai trò cha/mẹ/người giám hộ, mật khẩu ít nhất 10 ký tự và xác nhận. Đọc bản kê dữ liệu rồi xác nhận đồng thuận. Lưu mã khôi phục được hiển thị một lần, sau đó đăng nhập bằng email vừa đăng ký. Tài khoản mới chưa có trẻ; tạo hồ sơ đầu tiên, cấp PIN và ghép Agent với thiết bị của hồ sơ đó. Agent demo mặc định vẫn thuộc tài khoản demo, không tự chuyển sang gia đình mới.
 
-Trong **Thông tin phụ huynh** (`/account`), bạn có thể sửa họ tên/điện thoại/vai trò, đổi mật khẩu và tạo mã khôi phục mới bằng mật khẩu hiện tại. **Quên mật khẩu?** dùng email cùng mã đã lưu; mã dùng một lần, hệ thống trả mã mới và thu hồi các phiên của đúng tài khoản. Bản lab chưa có gửi email/SMS hoặc xác minh địa chỉ email; không thể đặt lại mật khẩu chỉ bằng việc biết email. Trẻ không tự đăng ký; dùng mã hồ sơ và PIN phụ huynh cấp.
+Trong **Thông tin phụ huynh** (`/account`), bạn có thể sửa họ tên/điện thoại/vai trò, đổi mật khẩu và tạo mã khôi phục mới bằng mật khẩu hiện tại (kèm mã TOTP mới nếu đã bật hai bước). **Quên mật khẩu?** dùng email cùng mã đã lưu; mã dùng một lần, hệ thống trả mã mới và thu hồi các phiên của đúng tài khoản. Bản lab chưa có gửi email/SMS hoặc xác minh địa chỉ email; không thể đặt lại mật khẩu chỉ bằng việc biết email. Trẻ không tự đăng ký; dùng mã hồ sơ và PIN phụ huynh cấp.
 
 Cửa sổ thứ hai:
 
@@ -62,7 +62,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-agent-once.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\prepare-acceptance.ps1
 ~~~
 
-Script tạo thư mục mới dưới `.local/acceptance/`, gồm `preflight.json` (môi trường chỉ đọc) và `acceptance.json` (commit, phiên bản thư viện, 21 ca theo test-plan). Tất cả ca khởi tạo `NOT_RUN`, tổng thể `NOT_ACCEPTED`; không tự suy “Đạt” từ test tự động. Ghi số đo và đường dẫn bằng chứng sau khi chạy trên VM/máy lab được phép. Không ghi token/PIN/mã khôi phục vào bằng chứng. Script từ chối ghi đè thư mục đã có.
+Script tạo thư mục mới dưới `.local/acceptance/`, gồm `preflight.json` (môi trường chỉ đọc) và `acceptance.json` (commit, phiên bản thư viện, 27 ca theo test-plan). Tất cả ca khởi tạo `NOT_RUN`, tổng thể `NOT_ACCEPTED`; không tự suy “Đạt” từ test tự động. Ghi số đo và đường dẫn bằng chứng sau khi chạy trên VM/máy lab được phép. Không ghi token/PIN/mã khôi phục vào bằng chứng. Script từ chối ghi đè thư mục đã có.
 
 Chế độ này có bộ cài/gỡ riêng, runtime đặt trong Program Files, cache SYSTEM trong ProgramData và ACL chỉ SYSTEM/Administrators ghi. Tray của tài khoản trẻ dùng IPC token chỉ để gửi metadata và nhận trạng thái/ACK khóa; không đọc credential server. Bộ cài không tự start và không thay DNS/firewall. Xem [hướng dẫn Service lab](report/windows-service.md) trước khi cài trong VM; chưa thử SCM dưới SYSTEM trên máy hiện tại.
 
@@ -75,6 +75,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check-lab.ps1
 ~~~
 
 ## Sử dụng dashboard
+
+**Phần nâng cao đã tích hợp:** ngân sách riêng cho sáu nhóm ứng dụng theo SHA-256; nhiệm vụ do phụ huynh giao và duyệt thưởng giờ một lần; báo cáo Hôm nay/7/28/84 ngày có biểu đồ tuần; nhật ký đầy đủ theo hồ sơ có phân trang; TOTP tại trang tài khoản. Xem [cách dùng và giới hạn](report/advanced-completion.md). Không có giới hạn nhóm nào được tự bật nếu phụ huynh chưa cấu hình. “Không giới hạn riêng” vẫn theo quota/lịch chung.
+
+Sau cập nhật, dừng rồi chạy lại server và Agent; không xóa DB/cache/khóa. Nếu Service đã cài, runtime/code trong Program Files phải nâng cấp theo windows-service.md; kéo code Git về workspace không tự cập nhật bản Service đó. Nhóm dùng [kế hoạch nghiệm thu chung](report/team-acceptance.md) với cùng commit, chia người thao tác/người quan sát và ghi kết quả thực tế.
 
 Thanh điều hướng phía trên giúp chuyển nhanh giữa tổng quan, luật, yêu cầu, báo cáo và quản lý gia đình. Phần **Bắt đầu cùng bé** hướng dẫn tạo hồ sơ → ghép Agent → kiểm tra kết nối rồi đặt luật; dấu hoàn thành dựa trên dữ liệu thực, không suy từ việc mở web.
 
@@ -209,7 +213,7 @@ Miễn chặn cố định có tongdai111.vn và school.example (placeholder lab
 powershell -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ~~~
 
-223 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
+251 test đạt: thời gian, offline/restart, HMAC/version, AES-GCM/DPAPI/tamper, TLS thật trên loopback và pin trước credential, rotation/replay, WSS, schema sự kiện, phân quyền/CSRF, nhiều hồ sơ/thiết bị, phục hồi, export, retention/xóa/ACK và F2 qua adapter giả. Có một cảnh báo thư viện TestClient về httpx, không làm test lỗi. Bao gồm IPC token/Origin/replay/giới hạn gói, lifecycle mất tray, ACK khóa từ UI, rotation giữ adapter, IP audit mã hóa, phân quyền ở query, fingerprint cài đặt và batch event rollback/chống trùng. Test tài khoản mới kiểm tra dữ liệu đăng ký/mã hóa, CSRF/throttle, hai gia đình không truy cập chéo, mã khôi phục dùng một lần kể cả gọi đồng thời, đổi/khôi phục chỉ thu hồi phiên của chủ tài khoản và chuyển đổi DB cũ.
 
 Kiểm tra dependency ngày 25/11/2026 bằng pip-audit: không thấy lỗ hổng đã công bố trong requirements tại thời điểm kiểm tra. Đã xem dashboard desktop và trang trẻ ở viewport 390px, lưu lịch 336 ô và tải báo cáo trên DB demo tạm; chữ tiếng Việt rõ, không thấy lỗi console hoặc tràn ngang toàn trang.
 

@@ -6,6 +6,11 @@ OGK dùng cho lab có đồng thuận, chưa nghiệm thu triển khai với d�
 |---|---|---|
 | Họ tên, email, điện thoại tùy chọn và vai trò phụ huynh; thời điểm đồng thuận | Đăng ký tài khoản và xác định gia đình sở hữu | Đến khi operator xóa tài khoản; chính phụ huynh xem/sửa thông tin của mình |
 | Hash mã khôi phục ngẫu nhiên | Đặt lại mật khẩu khi quên | Đến khi dùng/tạo lại; chỉ hiển thị mã gốc một lần, không ghi mã vào audit |
+| Secret TOTP và counter mã đã dùng | Xác thực hai bước và chống replay | Secret mã hóa tới khi tắt/khôi phục; seed chờ hết hiệu lực sau 10 phút; chỉ server kiểm tra, status không xuất lại secret |
+| Tên/hướng dẫn nhiệm vụ, số phút thưởng, trạng thái và lời nhắn chủ động nhập | Giao việc, phản hồi hai chiều và cộng thưởng đúng một lần | 90 ngày hoặc tới khi xóa hồ sơ; phụ huynh sở hữu và đúng hồ sơ trẻ |
+| Khóa chống trùng tạo nhiệm vụ đã băm theo tài khoản | Retry không tạo hai nhiệm vụ | Cùng vòng đời nhiệm vụ; không có quyền đăng nhập hoặc gọi Agent |
+| Nhóm ứng dụng và ngân sách do phụ huynh đặt | Hai bộ đếm độc lập, giải thích hạn chế nhóm | Theo policy và audit 90 ngày; phụ huynh và trẻ xem cùng luật |
+| Device/child ID, ngày UTC+7, nhóm và số giây tích lũy | Đồng bộ counter nhóm bằng max, tổng hợp nhiều thiết bị | Tối đa 90 ngày, xóa cùng hồ sơ/cache; phụ huynh và trẻ đúng hồ sơ xem tổng hợp |
 | Revision thông tin tài khoản, mật khẩu/PIN/token và mã khôi phục | Giải thích thay đổi trước/sau mà không ghi bí mật vào audit | Revision hiện tại tới khi xóa tài khoản/thiết bị; bản audit tối đa 90 ngày |
 | Hồ sơ, tuổi, child/device ID và quan hệ | Ghép thiết bị, phân quyền | Tới khi xóa; parent và trẻ đúng hồ sơ |
 | Quota, lịch, rule, lý do/người đặt | Minh bạch và thực thi | Policy hiện tại; lịch sử tối đa 90 ngày |

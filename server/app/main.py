@@ -81,6 +81,7 @@ def policy_payload(policy: Policy) -> dict:
         "allowed_end": policy.allowed_end,
         "blocked_apps": json_list(policy.blocked_apps_json),
         'application_rules':json.loads(policy.application_rules_json or '[]'),
+        'application_budgets':json.loads(policy.application_budgets_json or '{}'),
         **dns_options(policy),
         "blocked_domains": json_list(policy.blocked_domains_json),
         "safe_domains": json_list(policy.safe_domains_json),
@@ -191,6 +192,10 @@ def create_app(
         description="MVP lab minh bạch hỗ trợ quản lý thời gian sử dụng máy tính.",
     )
     app.state.SessionLocal = make_session_factory(database_url)
+    from fastapi.exceptions import RequestValidationError
+    @app.exception_handler(RequestValidationError)
+    async def safe_validation_error(request,exc):
+        return JSONResponse({'detail':[{key:row[key] for key in ('type','loc','msg') if key in row} for row in exc.errors()]},status_code=422)
     from .rate_limit import RequestLimiter
     app.state.request_limiter=RequestLimiter()
     app.state.loopback_only = (
@@ -204,6 +209,8 @@ def create_app(
 
     from .auth import install_auth
     install_auth(app, TEMPLATES)
+    from .totp import install_totp
+    install_totp(app)
     from .retention import purge_expired
     with app.state.SessionLocal() as db:
         purge_expired(db)
@@ -424,7 +431,9 @@ def create_app(
         if payload.category_actions is not None: options['category_actions']=payload.category_actions
         policy.dns_options_json=json.dumps(options)
         if payload.application_rules is not None:
-            policy.application_rules_json=json.dumps([rule.model_dump() for rule in payload.application_rules])
+            policy.application_rules_json=json.dumps([rule.model_dump(exclude_unset=True) for rule in payload.application_rules])
+        if payload.application_budgets is not None:
+            policy.application_budgets_json=json.dumps(payload.application_budgets)
         policy.version += 1
         if payload.weekend_limit_minutes is not None:
             policy.weekend_limit_minutes = payload.weekend_limit_minutes
@@ -458,6 +467,12 @@ def create_app(
     install_profile_management(app,get_db,get_child_or_404)
     from .time_status import install_time_status
     install_time_status(app,get_db,get_child_or_404,used_today_seconds,policy_payload)
+    from .reports import install_reports
+    build_report=install_reports(app,get_db,get_child_or_404)
+    from .tasks import install_tasks
+    install_tasks(app,get_db,get_child_or_404,today_key,policy_payload,record_server_event)
+    from .budgets import install_budgets
+    install_budgets(app,get_db,get_child_or_404,authenticate_device)
 
     @app.get("/api/audit")
     def list_audit(db: Db, limit: int = 50) -> list[dict]:
@@ -491,6 +506,9 @@ def create_app(
         result["used_minutes_today"] = used
         result["remaining_minutes"] = max(0, result["effective_limit_minutes"] - used)
         result['used_seconds_today'] = used_today_seconds(db, device.child_id)
+        from .budgets import counters
+        result['group_usage_day']=today_key()
+        result['group_usage']=counters(db,device.child_id,today_key(),device.id)
         result['device_id'] = device.id
         result['issued_at'] = utc_now().isoformat()+'Z'
         result['valid_until'] = (utc_now()+timedelta(days=3)).isoformat()+'Z'
@@ -575,22 +593,6 @@ def create_app(
         write_audit(db,actor='parent@ogk.local',action='device_revoked',entity='device',entity_id=device_id,old_value=previous,new_value={'revoked':True,'access_enabled':False,'enrolled':False,'credential_revision':device.credential_revision})
         db.commit()
         return {'ok':True}
-
-    @app.get('/api/children/{child_id}/report')
-    def report(child_id: int,db: Db):
-        get_child_or_404(db,child_id)
-        start=(utc_now()+timedelta(hours=7)).replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(hours=7,days=6)
-        end=start+timedelta(days=7)
-        rows=db.scalars(select(UsageEvent).where(UsageEvent.child_id==child_id,UsageEvent.occurred_at>=start,UsageEvent.occurred_at<end)).all()
-        daily=[0]*7;apps={};domains={};blocked=0
-        for row in rows:
-            index=(row.occurred_at-start).days
-            if row.event_type=='app_usage':
-                daily[index]+=row.duration_sec
-                apps[row.subject]=apps.get(row.subject,0)+row.duration_sec
-            if row.event_type in ('domain_query','blocked_domain'): domains[row.subject]=domains.get(row.subject,0)+1
-            if row.event_type in ('blocked_app','blocked_domain'): blocked+=1
-        return {'timezone':'UTC+07:00','days':[{'date':(start+timedelta(days=i,hours=7)).date().isoformat(),'duration_sec':daily[i]} for i in range(7)],'total_seconds':sum(daily),'top_apps':[{'name':name,'duration_sec':seconds} for name,seconds in sorted(apps.items(),key=lambda item:item[1],reverse=True)[:10]],'top_domains':[{'name':name,'observations':count} for name,count in sorted(domains.items(),key=lambda item:item[1],reverse=True)[:10]],'blocked_observations':blocked}
 
     @app.post("/api/agent/heartbeat")
     def agent_heartbeat(
@@ -712,7 +714,7 @@ def create_app(
     def export_report(child_id:int,db:Db):
         child=get_child_or_404(db,child_id)
         policy=db.scalar(select(Policy).where(Policy.child_id==child_id))
-        result={'profile':{'id':child.id,'name':child.name,'age':child.age},'policy':policy_payload(policy),'report':report(child_id,db),'exported_at':utc_now().isoformat()+'Z'}
+        result={'profile':{'id':child.id,'name':child.name,'age':child.age},'policy':policy_payload(policy),'report':build_report(child_id,7,db),'exported_at':utc_now().isoformat()+'Z'}
         return JSONResponse(result,headers={'Content-Disposition':f'attachment; filename="ogk-report-{child_id}.json"','Cache-Control':'no-store'})
 
     return app

@@ -1,4 +1,5 @@
 {% from 'ui.html' import icon %}
+{% set app_groups={'education':'Học tập','entertainment':'Giải trí','social':'Mạng xã hội','games':'Trò chơi','age_inappropriate':'Không phù hợp lứa tuổi','unclassified':'Chưa phân loại'} %}
 {% set avatar_icons=avatar_icons|default({'cat':'🐱','dog':'🐶','rabbit':'🐰','panda':'🐼','bear':'🐻','fox':'🦊','robot':'🤖','astronaut':'🧑‍🚀'}) %}
 {% set child_mode=(request_view_parent is defined and not request_view_parent) or request.state.role=='child' %}
 <!doctype html>
@@ -14,6 +15,7 @@
   <link rel="stylesheet" href="/static/playful.css">
   <link rel="stylesheet" href="/static/interactions.css">
   <link rel="stylesheet" href="/static/workspace.css">
+  <link rel="stylesheet" href="/static/advanced.css">
   <script>
   const csrfToken={{ request.state.csrf|tojson }};
   const nativeFetch=window.fetch.bind(window);
@@ -46,7 +48,7 @@
     </nav>
     {% endif %}
     {% block content %}{% endblock %}
-    {% if child is defined %}<section class="panel shared-report" id="shared-report" data-child-id="{{ child.id }}"><h2>{{ icon('clock') }} Báo cáo 7 ngày</h2><p>Phụ huynh và trẻ xem cùng nguồn dữ liệu, theo giờ Việt Nam.</p><p id="report-status" role="status">Đang tải…</p><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Số phút</th></tr></thead><tbody id="report-days"></tbody></table></div><h3>10 ứng dụng dùng nhiều nhất</h3><ul id="report-apps"></ul></section>{% endif %}
+    {% if child is defined %}{% include 'advanced-family.html' %}{% include 'report-panel.html' %}{% endif %}
 
     {% if request.state.role=='parent' and not child_mode and not auth_page|default(false) %}
     {% include 'family-settings.html' %}
@@ -65,6 +67,7 @@
   <script src="{{ url_for('static', path='/ui.js') }}"></script>
   <script src="/static/interactions.js"></script>
   <script src="/static/workspace.js"></script>
+  <script src="/static/advanced.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
