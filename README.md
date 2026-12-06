@@ -2,6 +2,19 @@
 
 Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
 
+## Chạy server trên macOS
+
+macOS hỗ trợ chạy server và dashboard web để xem/thử giao diện; Agent và các chức năng thực thi chính sách cần Windows. Cài Python 3.11+, mở Terminal tại thư mục dự án và chạy:
+
+~~~sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+./run-mac.sh
+~~~
+
+Mở [trang đăng nhập](http://127.0.0.1:8000/login). Server chỉ nghe trên máy hiện tại. Nhấn `Control+C` để dừng. Lần chạy đầu, script tự tạo khóa cục bộ trong `.local/mac.env`; giữ khóa này cùng DB và không commit/chia sẻ. Xem [hướng dẫn macOS](report/macos.md).
+
 Bản tích hợp lab đã có 251 test đạt ngày 02/12/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: khóa tự động theo quota/grace/lịch, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
 
 Đã bổ sung lượt quota ba phút ở preview trên máy thật: grace bắt đầu ở 181 giây sử dụng, kéo dài 60,329 giây; đóng/mở Agent giữa grace không đặt lại quota hoặc mốc ân hạn. Đã quan sát cảnh báo một phút, thử ngưỡng 10/5 qua thay đổi policy và quyết định ngoài lịch. Cờ khóa vẫn tắt trong lượt này, nên chưa nghiệm thu khóa tự động do quota/lịch.
