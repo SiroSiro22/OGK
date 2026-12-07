@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 import sys
 import os
 import tempfile
@@ -7,6 +8,10 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+
+
+if sys.platform != "win32" and not os.getenv("OGK_CACHE_KEY"):
+    os.environ["OGK_CACHE_KEY"] = secrets.token_hex(32)
 
 
 ROOT = Path(__file__).resolve().parents[1]

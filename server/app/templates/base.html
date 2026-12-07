@@ -1,4 +1,4 @@
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, avatar_img %}
 {% set app_groups={'education':'Học tập','entertainment':'Giải trí','social':'Mạng xã hội','games':'Trò chơi','age_inappropriate':'Không phù hợp lứa tuổi','unclassified':'Chưa phân loại'} %}
 {% set avatar_icons=avatar_icons|default({'cat':'🐱','dog':'🐶','rabbit':'🐰','panda':'🐼','bear':'🐻','fox':'🦊','robot':'🤖','astronaut':'🧑‍🚀'}) %}
 {% set child_mode=(request_view_parent is defined and not request_view_parent) or request.state.role=='child' %}
@@ -16,22 +16,25 @@
   <link rel="stylesheet" href="/static/interactions.css">
   <link rel="stylesheet" href="/static/workspace.css">
   <link rel="stylesheet" href="/static/advanced.css">
+  <link rel="stylesheet" href="/static/modern-ui.css">
   <script>
+  try{const t=localStorage.getItem('ogk-theme');if(t==='dark'||(t==null&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark';}catch{}
   const csrfToken={{ request.state.csrf|tojson }};
   const nativeFetch=window.fetch.bind(window);
   window.fetch=(input,options={})=>{if(new URL(input,location.href).origin===location.origin){options.headers=new Headers(options.headers);options.headers.set('X-CSRF-Token',csrfToken);}return nativeFetch(input,options);};
   </script>
 </head>
-<body class="{% block body_class %}{{ 'child-page' if child_mode else 'parent-page' }}{% endblock %}">
+<body class="{% block body_class %}{{ 'child-page' if child_mode else 'parent-page' }}{% endblock %}{% if child is defined and not auth_page|default(false) %} has-sidebar{% endif %}">
   <div class="reading-progress" aria-hidden="true"><span id="reading-progress-fill"></span></div>
   {% include 'icons.html' %}
   <a class="skip-link" href="#main-content">Đến nội dung chính</a>
   <header class="topbar">
     <a class="brand" href="{{ '/child-view/' ~ child.id if child_mode and child is defined else '/' }}">
       <span class="brand-mark">{{ icon('paw') }}</span>
-      <span><strong>Người Bạn Đồng Hành</strong><small>Cùng con lớn lên mỗi ngày</small></span>
+      <span><strong>Người Bạn Đồng Hành</strong><small>Minh bạch · Đồng thuận · Cùng con lớn lên</small></span>
     </a>
     <div class="topbar-tools">
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false" title="Chuyển giao diện Sáng / Tối"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span data-theme-label>Giao diện tối</span></button>
       <button id="motion-toggle" class="motion-control" type="button" data-motion-toggle aria-pressed="false" hidden>{{ icon('pause') }}<span data-motion-label>Tạm dừng hoạt hình</span></button>
       {% if request.state.role %}{% if request.state.role=='parent' and not child_mode %}<a class="role-chip" href="/account" aria-label="Tài khoản phụ huynh"><span data-parent-name>{{ request.state.display_name }}</span></a>{% else %}<span class="role-chip">{{ 'Góc của trẻ' if child_mode else 'Vận hành' }}</span>{% endif %}<button id="logout-button" class="button topbar-action" type="button">{{ icon('logout') }} Đăng xuất</button>{% endif %}
     </div>
@@ -47,13 +50,50 @@
       <a href="#profile-delete-settings" data-open-panel="profile-delete-settings" class="quick-danger">{{ icon('trash') }}<span>Xóa dữ liệu<small>Hồ sơ và cache</small></span></a>
     </nav>
     {% endif %}
+    {% if child is defined and not auth_page|default(false) %}
+    <div class="app-shell" data-app-shell data-shell-mode="{{ 'child' if child_mode else 'parent' }}">
+      <aside class="app-sidebar" aria-label="Điều hướng không gian làm việc">
+        <div class="sidebar-profile">
+          <div class="sidebar-avatar" aria-hidden="true">{% if child_mode %}{{ avatar_img(child.avatar, 'sm') }}{% else %}PH{% endif %}</div>
+          <div class="sidebar-profile-meta">
+            <strong>{% if child_mode %}{{ child.name }}{% else %}{{ request.state.display_name or 'Phụ huynh' }}{% endif %}</strong>
+            <span><span class="status-dot {{ 'online' if device_online|default(false) else '' }}"></span>{% if child_mode %}Còn <em data-live-remaining>{{ remaining_minutes }} phút</em>{% else %}Đang xem: {{ child.name }}{% endif %}</span>
+          </div>
+        </div>
+        <nav class="sidebar-nav" role="tablist" aria-label="Chuyển mục">
+          {% if child_mode %}
+          <button type="button" class="sidebar-tab is-active" role="tab" aria-selected="true" data-tab-target="overview">{{ icon('home') }}<span>Hôm nay của con</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="requests">{{ icon('message') }}<span>Xin thêm giờ</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="tasks">{{ icon('star') }}<span>Nhiệm vụ thưởng</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="rules">{{ icon('shield') }}<span>Luật của con</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="reports">{{ icon('clock') }}<span>Báo cáo & Nhật ký</span></button>
+          {% else %}
+          <button type="button" class="sidebar-tab is-active" role="tab" aria-selected="true" data-tab-target="overview">{{ icon('home') }}<span>Tổng quan</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="policy">{{ icon('clock') }}<span>Luật & Lọc Web</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="requests">{{ icon('message') }}<span>Yêu cầu từ con</span><span class="sidebar-badge" id="sidebar-pending-badge" {% if not (requests|selectattr('status','equalto','pending')|list|length) %}hidden{% endif %}>{{ requests|selectattr('status','equalto','pending')|list|length }}</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="tasks">{{ icon('star') }}<span>Nhiệm vụ & Ngân sách</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="reports">{{ icon('refresh') }}<span>Báo cáo & Nhật ký</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="remote">{{ icon('lock') }}<span>Thiết bị & Điều khiển</span></button>
+          <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab-target="family">{{ icon('heart') }}<span>Gia đình & Cài đặt</span></button>
+          {% endif %}
+        </nav>
+        <div class="sidebar-divider"></div>
+        <button type="button" class="sidebar-mode-toggle" id="sidebar-show-all" aria-pressed="false">Xem tất cả trên một trang</button>
+        <div class="sidebar-shield">{{ icon('shield') }}<span>Chạy công khai · Không chụp màn hình · Không đọc tin nhắn</span></div>
+      </aside>
+      <div class="app-stage" id="app-stage">
+    {% endif %}
     {% block content %}{% endblock %}
     {% if child is defined %}{% include 'advanced-family.html' %}{% include 'report-panel.html' %}{% endif %}
 
     {% if request.state.role=='parent' and not child_mode and not auth_page|default(false) %}
     {% include 'family-settings.html' %}
     {% endif %}
-    <footer class="site-footer">{{ icon('heart') }} Minh bạch với con. Đồng hành cùng gia đình. <span>Bản thử nghiệm trong phòng lab</span></footer>
+    {% if child is defined and not auth_page|default(false) %}
+      </div>
+    </div>
+    {% endif %}
+    <footer class="site-footer">{{ icon('heart') }} Minh bạch với con. Đồng hành cùng gia đình. <span>OGK v0.3 · Phòng lab</span></footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <button type="button" id="back-to-top" class="back-to-top" aria-label="Trở về đầu trang" hidden><span aria-hidden="true">↑</span><span>Đầu trang</span></button>
@@ -68,6 +108,7 @@
   <script src="/static/interactions.js"></script>
   <script src="/static/workspace.js"></script>
   <script src="/static/advanced.js"></script>
+  <script src="/static/modern-ui.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

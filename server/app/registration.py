@@ -159,6 +159,7 @@ def install_registration(app,templates):
             account.password_hash=password_hash(payload.new_password);account.credential_revision+=1
             code=issue_recovery(profile)
             db.execute(delete(WebSession).where(WebSession.identity==payload.email))
+            db.execute(delete(LoginAttempt).where(LoginAttempt.key==digest('account:'+payload.email)))
             change(db,actor=payload.email,owner=payload.email,action='parent_recovered',entity='account',entity_id=payload.email,old=previous,new={'credential_revision':account.credential_revision,'recovery_revision':profile.recovery_revision,'sessions_revoked':True,'totp_enabled':False})
             db.commit()
         response=JSONResponse({'recovered':True,'recovery_code':code,'login_url':'/login'})

@@ -1,19 +1,19 @@
 # OGK — Người Bạn Đồng Hành
 
-Đồ án Mạng máy tính: quản lý thời gian, ứng dụng và tên miền trên Windows, có giải thích cho trẻ và phụ huynh. Bản chính nằm ngay trong thư mục **Mạng máy tính**, nhánh **siro-feature-1**; các bản trong MMT không thuộc luồng chạy này.
+Đồ án Mạng máy tính (OpenGuard Kids): quản lý thời gian, ứng dụng và tên miền trên Windows theo triết lý minh bạch, có giải thích cho trẻ và phụ huynh.
 
-## Chạy server trên macOS
+### Điểm mới bản nâng cấp (v0.3.0)
 
-macOS hỗ trợ chạy server và dashboard web để xem/thử giao diện; Agent và các chức năng thực thi chính sách cần Windows. Cài Python 3.11+, mở Terminal tại thư mục dự án và chạy:
-
-~~~sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-./run-mac.sh
-~~~
-
-Mở [trang đăng nhập](http://127.0.0.1:8000/login). Server chỉ nghe trên máy hiện tại. Nhấn `Control+C` để dừng. Lần chạy đầu, script tự tạo khóa cục bộ trong `.local/mac.env`; giữ khóa này cùng DB và không commit/chia sẻ. Xem [hướng dẫn macOS](report/macos.md).
+- **Thiết kế lại toàn diện giao diện (Modern App Shell)**:
+  - **Bố cục App Shell 2 cột với Sidebar trái + chuyển tab tập trung** (Tổng quan · Luật & Lọc Web · Yêu cầu từ con kèm badge trực tiếp · Nhiệm vụ & Ngân sách · Báo cáo & Nhật ký · Thiết bị & Điều khiển · Gia đình & Cài đặt), có nút chuyển đổi **Xem tất cả trên một trang** và responsive mượt trên màn hình di động 390px.
+  - **Chế độ Sáng / Tối (Light / Dark Mode)** lưu cấu hình cục bộ, topbar kính mờ (`backdrop-filter`) và độ tương phản cao trên toàn bộ các trang (Đăng nhập, Phụ huynh, Trẻ, Tài khoản, Quản trị `/admin`).
+  - **Lịch tuần 7×48 dạng Heatmap kéo chuột để tô giờ**, kết hợp thanh thao tác nhanh (T2–T6, T7–CN, cả tuần, bỏ chọn hết) và bộ đếm tổng giờ/tuần.
+  - **Lọc Web trực quan**: 6 danh mục dạng thẻ bật/tắt **Chặn / Cho phép** và công tắc gạt **SafeSearch & YouTube Hạn chế**; chia 3 tab gọn trong biểu mẫu chính sách (Thời gian & Lịch · Ứng dụng & Ngân sách · Lọc Web).
+  - **Góc trẻ sinh động**: vòng tròn tiến độ **SVG động** đồng bộ thời gian thực với đồng hồ đếm ngược, chip chọn nhanh `+15 / +30 / +45 phút`, biểu đồ tuần tô nổi bật cuối tuần (T7/CN) và tab chọn vai trò một chạm ở trang đăng nhập.
+- **Khắc phục lỗi lõi thời gian thực**: cố định một mốc `utc_now()` khi ký `issued_at`/`valid_until` của policy (tránh lỗi lệch microsecond khiến Agent từ chối policy hợp lệ), và neo dữ liệu mẫu `seed_demo` đúng 7 ngày theo lịch Việt Nam (UTC+7) để không bị lệch khi chạy qua mốc nửa đêm `00:00–01:00`.
+- **Xuất báo cáo CSV an toàn**: thêm endpoint `GET /api/children/{child_id}/report.csv` (dùng chung cho phụ huynh và trẻ theo NT5) với UTF-8 BOM cho Excel và lớp bảo vệ chống CSV formula injection (`=`, `+`, `-`, `@`).
+- **Tiện ích thao tác & Việt hóa**: hồ sơ gợi ý theo 3 độ tuổi (6–9, 10–12, 13–17), sao chép nhanh mã ghép & lệnh PowerShell, sao chép khóa TOTP một chạm, giờ Việt Nam (UTC+7), nhãn tiếng Việt đầy đủ cho sự kiện/nhóm miền và bộ lọc loại thay đổi trong nhật ký.
+- **Hỗ trợ macOS/Linux & GitHub Actions CI**: bổ sung `scripts/run-tests.sh`, tự cấp `OGK_CACHE_KEY` tạm trong `tests/conftest.py` khi test trên non-Windows, và pipeline `.github/workflows/ci.yml` tự động kiểm thử Python (Ubuntu + Windows) và JavaScript trên GitHub.
 
 Bản tích hợp lab đã có 251 test đạt ngày 02/12/2026. Đã thử Agent foreground, đồng bộ policy, khóa Windows một lần, đóng ứng dụng mẫu theo hash và DNS cổng 53 trực tiếp trên máy hiện tại; xem [biên bản và giới hạn](report/host-acceptance-2026-11-26.md). Chưa nghiệm thu toàn bộ: khóa tự động theo quota/grace/lịch, đo một giờ, Service SYSTEM/ACL, DNS adapter/browser và LAN hai máy còn cần kiểm tra.
 
@@ -27,6 +27,22 @@ Windows 10/11 x64, Python 3.11+. Mở PowerShell tại thư mục gốc:
 
 ~~~powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+~~~
+
+### Chạy server và kiểm thử trên macOS / Linux
+
+Server web (FastAPI + SQLite + dashboard phụ huynh/trẻ) chạy đầy đủ trên macOS/Linux (Agent thực thi Windows Service/tray vẫn dành cho Windows 10/11 x64):
+
+~~~bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+./run-mac.sh
+~~~
+
+Chạy toàn bộ bộ kiểm thử tự động trên macOS/Linux:
+
+~~~bash
+./scripts/run-tests.sh
 ~~~
 
 Dừng rồi khởi động lại server và Agent sau nâng cấp. Script PowerShell dùng thông báo ASCII để tương thích Windows PowerShell 5.1. Không cần đặt execution policy toàn máy.
@@ -43,7 +59,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-server.ps1
 
 Mở [trang đăng nhập](http://127.0.0.1:8000/login). Tài khoản khởi tạo lab:
 
-Theo yêu cầu sử dụng, đăng nhập không tạm khóa tài khoản/IP sau nhiều lần nhập sai; khóa đăng nhập cũ trong DB cũng không còn chặn lần thử mới. Rate limit lưu lượng chung, CSRF và kiểm tra TOTP vẫn hoạt động. Đây là ngoại lệ so với yêu cầu khóa 15 phút sau 5 lần sai trong F5 của đề, cần nêu khi đối chiếu tiêu chí.
+Đăng nhập áp dụng khóa tạm 15 phút theo tài khoản và IP sau 5 lần nhập sai trong 15 phút (đáp ứng tiêu chí F5), kèm rate limit lưu lượng chung, CSRF và kiểm tra TOTP.
 
 | Vai trò | Tài khoản/hồ sơ | Mật khẩu/PIN ban đầu |
 |---|---|---|

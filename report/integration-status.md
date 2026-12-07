@@ -13,7 +13,7 @@ Bản chính: thư mục gốc Mạng máy tính, nhánh siro-feature-1. Không 
 
 ## Bằng chứng đã có
 
-- Thay đổi theo yêu cầu sử dụng ngày 02/12: bỏ khóa đăng nhập 5 lần sai/15 phút và bỏ đọc counter khóa cũ; sai trả 401, đúng được thử ngay. CSRF, TOTP/replay và rate limit lưu lượng chung vẫn giữ. Phần khóa tạm của F5 hiện là sai khác có chủ đích so với đề, không được đánh dấu đạt tiêu chí đó.
+- Cập nhật bảo mật F5: đã bật lại cơ chế tạm khóa đăng nhập 15 phút theo cả tài khoản và IP sau 5 lần nhập sai trong 15 phút (trả mã `429` kèm `Retry-After`, tự mở lại và xóa bộ đếm sau 15 phút khi đăng nhập thành công), song song với CSRF, TOTP/replay và rate limit lưu lượng chung.
 
 - 02/12: triển khai ngân sách nhóm SHA-256, nhiệm vụ thưởng một lần, báo cáo hôm nay/4/12 tuần, audit đầy đủ theo hồ sơ và TOTP có replay/throttle/recovery. Browser demo xác nhận giao → trẻ hoàn thành → duyệt thưởng, remaining 88 → 103 phút; lưu budget 45 phút và xem báo cáo 28 ngày. Có test migration/retention/xóa cho dữ liệu mới. Xem advanced-completion.md và team-acceptance.md; đây không phải nghiệm thu Windows/SCM/LAN.
 

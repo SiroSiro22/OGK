@@ -2,38 +2,72 @@
 {% block title %}Góc nhìn của {{ child.name }} — OGK{% endblock %}
 {% block body_class %}child-page{% endblock %}
 {% block content %}
-<section class="hero child-hero" id="overview-section">
+{% set initial_pct = ((remaining_minutes / policy.effective_limit_minutes) * 100) | round if policy.effective_limit_minutes else 0 %}
+<section class="hero child-hero" id="overview-section" data-tab-group="overview">
   <div>
     <span class="eyebrow">{{ icon('star') }} Một ngày thật cân bằng</span>
     {% set greeting_name=child.name[3:] if child.name.lower().startswith('bé ') else child.name %}
-    <h1><span class="greeting-icon" aria-hidden="true">{{ avatar_icons.get(child.avatar,'🐱') }}</span> Chào bé {{ greeting_name }}, hôm nay con còn <em data-live-remaining>{{ remaining_minutes }} phút</em></h1>
+    <h1><span class="greeting-icon" aria-hidden="true">{{ avatar_img(child.avatar, 'md') }}</span> Chào bé {{ greeting_name }}, hôm nay con còn <em data-live-remaining>{{ remaining_minutes }} phút</em></h1>
     <p>Đã dùng <span data-live-used>{{ used_minutes }} phút</span> / <span id="child-effective-limit">{{ policy.effective_limit_minutes }}</span> phút. Con luôn có thể xem luật và gửi yêu cầu.</p>
     <div class="hero-actions"><a class="button primary" href="#child-request-form">{{ icon('message') }} Con muốn gửi lời nhắn</a>{% if request.state.role=='parent' %}<a class="button secondary" href="/">{{ icon('home') }} Về màn hình phụ huynh</a>{% endif %}</div>
   </div>
   {% include 'pet-friends.html' %}
 </section>
 
-<section class="child-grid">
+<section class="child-grid" data-tab-group="overview">
   {% include 'countdown.html' %}
   <article class="panel time-ring-card">
-    <div class="time-ring"><strong data-live-remaining-number>{{ remaining_minutes }}</strong><span>phút còn lại</span></div>
-    <div><h2>Lịch hiện tại</h2><p id="child-allowed-now">{{ 'Đang trong khung giờ cho phép' if allowed_now else 'Ngoài lịch tuần cho phép' }}</p><p class="muted">Giờ Việt Nam · Cảnh báo 10/5/1 phút và ngưỡng tùy chọn <span id="child-warning-minutes">{{ policy.warning_minutes }}</span> phút.</p></div>
+    <div class="svg-ring-wrap" data-svg-ring data-initial-percent="{{ initial_pct }}">
+      <svg viewBox="0 0 154 154" aria-hidden="true">
+        <circle class="svg-ring-bg" cx="77" cy="77" r="64"></circle>
+        <circle class="svg-ring-progress" cx="77" cy="77" r="64"></circle>
+      </svg>
+      <div class="svg-ring-center">
+        <strong data-live-remaining-number>{{ remaining_minutes }}</strong>
+        <span>phút còn lại</span>
+      </div>
+    </div>
+    <div>
+      <span class="eyebrow">Trạng thái khung giờ</span>
+      <h2>Lịch hiện tại</h2>
+      <p id="child-allowed-now"><span class="pill {{ 'approved' if allowed_now else 'denied' }}">{{ 'Đang trong khung giờ cho phép' if allowed_now else 'Ngoài lịch tuần cho phép' }}</span></p>
+      <p class="muted">Giờ Việt Nam · Cảnh báo 10/5/1 phút và ngưỡng tùy chọn <span id="child-warning-minutes">{{ policy.warning_minutes }}</span> phút.</p>
+    </div>
   </article>
   <article class="panel transparency-card">
+    <span class="eyebrow">Minh bạch hoàn toàn</span>
     <h2>Agent đang thu thập gì?</h2>
     <ul class="check-list"><li>Tên ứng dụng</li><li>Thời lượng sử dụng</li><li>Thời điểm</li></ul>
     <p class="privacy-note">Không chụp màn hình, không đọc phím, tin nhắn, tài liệu hoặc tiêu đề cửa sổ.</p>
   </article>
 </section>
 
-<section class="content-grid equal">
+<section class="panel" id="child-activity-section" data-tab-group="overview" style="margin-top:20px">
+  <div class="panel-heading"><div><span class="eyebrow">Minh bạch hai chiều</span><h2>Hoạt động được ghi nhận</h2></div></div>
+  <p class="muted">Chỉ gồm tên ứng dụng, thời điểm (giờ Việt Nam) và thời lượng; con xem cùng nguồn dữ liệu với phụ huynh.</p>
+  {% if events %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Thời điểm (giờ Việt Nam)</th><th>Loại</th><th>Đối tượng</th><th>Thời lượng</th></tr></thead>
+    <tbody>{% for event in events %}<tr><td>{{ event.occurred_at | vn_time }}</td><td><span class="pill">{{ event.event_type | event_label }}</span></td><td>{{ event.subject or '—' }}</td><td>{{ (event.duration_sec / 60) | round }} phút ({{ event.duration_sec }} giây)</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="friendly-empty">Chưa có hoạt động nào được ghi nhận hôm nay.</p>{% endif %}
+</section>
+
+<section class="content-grid equal" id="child-requests-grid" data-tab-group="requests">
   <article class="panel">
     <div class="panel-heading"><div><span class="eyebrow">Con có tiếng nói</span><h2>Gửi yêu cầu</h2></div></div>
     <form method="post" id="child-request-form" data-child-id="{{ child.id }}">
       <label>Loại yêu cầu
         <select name="kind" id="request-kind"><option value="extra_time">Xin thêm giờ</option><option value="wrong_block">Con nghĩ bị chặn nhầm</option></select>
       </label>
-      <div id="minutes-field"><label>Số phút<input type="number" name="requested_minutes" value="15" min="5" max="180"></label></div>
+      <div id="minutes-field">
+        <div class="quick-minute-chips" role="group" aria-label="Chọn nhanh số phút xin thêm">
+          <button type="button" class="button secondary small active-chip" data-quick-minutes="15">+15 phút</button>
+          <button type="button" class="button secondary small" data-quick-minutes="30">+30 phút</button>
+          <button type="button" class="button secondary small" data-quick-minutes="45">+45 phút</button>
+        </div>
+        <label>Số phút<input type="number" name="requested_minutes" value="15" min="5" max="180"></label>
+      </div>
       <div id="subject-field" hidden><label>Đối tượng bị chặn<select name="target_type" id="request-target-type"><option value="domain">Tên miền</option><option value="application">Ứng dụng .exe</option></select></label><label><span id="request-subject-label">Tên miền</span><input name="subject" maxlength="253" placeholder="Ví dụ: games.example"></label><small id="request-subject-help">Chỉ nhập hostname, không nhập https://, đường dẫn hoặc nội dung trang.</small></div>
       <label>Lý do<textarea name="reason" rows="4" required minlength="3" maxlength="500" placeholder="Nói cho phụ huynh biết vì sao con cần yêu cầu này"></textarea></label>
       <button class="button primary" type="submit">Gửi yêu cầu</button>
@@ -47,20 +81,16 @@
   </article>
 </section>
 
-<section class="panel rules-panel" id="rules-section">
-  <details><summary>Lịch tuần đang áp dụng (giờ Việt Nam)</summary><div class="table-wrap" style="max-height:360px;overflow:auto"><table><thead><tr><th>Giờ</th>{% for day in ['T2','T3','T4','T5','T6','T7','CN'] %}<th>{{ day }}</th>{% endfor %}</tr></thead><tbody>{% for slot in range(48) %}<tr><th>{{ '%02d:%02d'|format(slot//2,(slot%2)*30) }}</th>{% for day in range(7) %}<td>{{ '✓' if policy.weekly_slots[day][slot] else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
-  <p>SafeSearch: {{ 'Bật' if policy.safe_search else 'Tắt' }}. Miền luôn được phép được ưu tiên trước luật hạn chế, gồm cả miền con.</p>
-  <p>Miễn chặn cố định: {{ policy.permanent_safe_domains | join(', ') }}.</p>
-  <details><summary>Luật nhóm miền</summary>{% for category,action in policy.category_actions.items() %}<p>{{ category }}: {{ 'Cho phép' if action=='allow' else 'Hạn chế' }}</p>{% endfor %}</details>
-  <h2>Luật ứng dụng theo nội dung file</h2>{% for rule in policy.application_rules %}<details><summary>{{ rule.name }} · {{ 'Cho phép' if rule.action=='allow' else 'Hạn chế' }}</summary><p>{{ rule.reason }} · Người đặt: {{ policy.updated_by }}</p><p>SHA-256: <code style="overflow-wrap:anywhere">{{ rule.sha256 }}</code></p></details>{% else %}<p>Chưa có luật ứng dụng theo SHA-256.</p>{% endfor %}
-  <div class="panel-heading"><div><span class="eyebrow">Luật đang áp dụng</span><h2>Giải thích rõ ràng</h2></div></div>
+<section class="panel rules-panel" id="rules-section" data-tab-group="rules">
+  <div class="panel-heading"><div><span class="eyebrow">Luật đang áp dụng</span><h2>Giải thích rõ ràng cho con</h2></div><span class="pill">SafeSearch: {{ 'Bật' if policy.safe_search else 'Tắt' }}</span></div>
   <div class="rules-grid">
     <div><h3>Ứng dụng bị giới hạn</h3>{% for item in policy.blocked_apps %}<span class="chip">{{ item }}</span>{% else %}<span class="muted">Không có</span>{% endfor %}</div>
     <div><h3>Tên miền bị giới hạn</h3>{% for item in policy.blocked_domains %}<span class="chip">{{ item }}</span>{% else %}<span class="muted">Không có</span>{% endfor %}</div>
     <div><h3>Luôn được phép</h3>{% for item in policy.safe_domains %}<span class="chip safe">{{ item }}</span>{% endfor %}</div>
   </div>
+  <p class="muted" style="margin-top:14px">🛡️ Miễn chặn cố định (luôn mở để hỗ trợ an toàn): <strong>{{ policy.permanent_safe_domains | join(', ') }}</strong>.</p>
+  <details open style="margin-top:14px"><summary>Luật theo 6 nhóm tên miền</summary><div class="category-visual-list">{% for category,action in policy.category_actions.items() %}<div class="category-visual-row"><strong>{{ category_labels.get(category, category) }}</strong><span class="pill {{ 'approved' if action=='allow' else 'denied' }}">{{ 'Cho phép' if action=='allow' else 'Hạn chế' }}</span></div>{% endfor %}</div></details>
+  <details style="margin-top:14px"><summary>Lịch tuần đang áp dụng (giờ Việt Nam)</summary><div class="schedule-heatmap-wrap table-wrap"><table class="schedule-heatmap-table"><thead><tr><th>Giờ</th>{% for day in ['T2','T3','T4','T5','T6','T7','CN'] %}<th>{{ day }}</th>{% endfor %}</tr></thead><tbody>{% for slot in range(48) %}<tr><th>{{ '%02d:%02d'|format(slot//2,(slot%2)*30) }}</th>{% for day in range(7) %}<td><span class="heatmap-swatch {{ 'on' if policy.weekly_slots[day][slot] else '' }}" title="{{ ['T2','T3','T4','T5','T6','T7','CN'][day] }} {{ '%02d:%02d'|format(slot//2,(slot%2)*30) }}: {{ 'Được phép' if policy.weekly_slots[day][slot] else 'Nghỉ' }}"></span></td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+  <h2 style="margin-top:18px">Luật ứng dụng theo nội dung file (SHA-256)</h2>{% for rule in policy.application_rules %}<details><summary>{{ rule.name }} · {{ 'Cho phép' if rule.action=='allow' else 'Hạn chế' }}</summary><p>{{ rule.reason }} · Người đặt: {{ policy.updated_by }}</p><p>SHA-256: <code style="overflow-wrap:anywhere">{{ rule.sha256 }}</code></p></details>{% else %}<p class="muted">Chưa có luật ứng dụng theo SHA-256.</p>{% endfor %}
 </section>
-<section class="panel"><h2>Hoạt động được ghi nhận</h2><p>Chỉ gồm tên ứng dụng, thời điểm và thời lượng; con xem cùng nguồn dữ liệu với phụ huynh.</p>{% for event in events %}<p>{{ event.occurred_at.strftime('%d/%m %H:%M') }} UTC · {{ event.subject }} · {{ event.duration_sec }} giây</p>{% else %}<p>Chưa có hoạt động.</p>{% endfor %}</section>
-
 {% endblock %}
-
