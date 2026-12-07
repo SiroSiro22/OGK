@@ -40,7 +40,37 @@ if(deletionList){const refresh=async()=>{try{const response=await fetch('/api/de
 
 document.querySelectorAll('[data-device-action]').forEach(button=>button.addEventListener('click',async()=>{
   button.disabled=true;const output=document.querySelector('#device-result');
-  try{const response=await fetch(`/api/devices/${encodeURIComponent(button.dataset.deviceId)}/${button.dataset.deviceAction}`,{method:'POST'});const data=await response.json();if(!response.ok)throw new Error(data.detail);output.textContent=data.code?`Mã ghép: ${data.code} · hết hạn sau 10 phút, dùng một lần.`:'Đã thu hồi token thiết bị.';}catch(error){output.textContent=error.message;}finally{button.disabled=false;}
+  const pairBox=document.querySelector('#pair-command-box');
+  try{
+    const response=await fetch(`/api/devices/${encodeURIComponent(button.dataset.deviceId)}/${button.dataset.deviceAction}`,{method:'POST'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail);
+    if(data.code){
+      output.textContent=`Mã ghép: ${data.code} · hết hạn sau 10 phút, dùng một lần.`;
+      if(pairBox){
+        document.querySelector('#pair-code-value').textContent=data.code;
+        document.querySelector('#pair-ps-command').textContent=`.\\scripts\\pair-agent.ps1 -Code ${data.code}`;
+        pairBox.hidden=false;
+      }
+    }else{
+      output.textContent='Đã thu hồi token thiết bị.';
+      if(pairBox)pairBox.hidden=true;
+    }
+  }catch(error){output.textContent=error.message;}finally{button.disabled=false;}
+}));
+const copyText=async(text,label)=>{
+  try{
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);toast(`Đã sao chép ${label}`);}
+    else{toast(`Hãy tự sao chép ${label}: ${text}`);}
+  }catch{toast(`Không thể tự sao chép ${label}`,true);}
+};
+document.querySelector('#copy-pair-code')?.addEventListener('click',()=>copyText(document.querySelector('#pair-code-value')?.textContent||'','mã ghép'));
+document.querySelector('#copy-pair-command')?.addEventListener('click',()=>copyText(document.querySelector('#pair-ps-command')?.textContent||'','lệnh PowerShell'));
+document.querySelectorAll('[data-quick-minutes]').forEach(button=>button.addEventListener('click',()=>{
+  const input=document.querySelector('#child-request-form input[name="requested_minutes"]');
+  if(!input)return;
+  input.value=button.dataset.quickMinutes;
+  document.querySelectorAll('[data-quick-minutes]').forEach(item=>item.classList.toggle('active-chip',item===button));
 }));
 const sharedReport=document.querySelector('#shared-report');
 document.querySelectorAll('[data-device-command]').forEach(button=>button.addEventListener('click',async()=>{
@@ -77,12 +107,52 @@ if (policyForm) {
   policyForm.addEventListener('input',()=>{dirty=true;});policyForm.addEventListener('change',()=>{dirty=true;});
   rulesNode.addEventListener('click',event=>{if(event.target.closest('.remove-app-rule')){event.target.closest('.app-rule').remove();dirty=true;}});
   document.querySelector('#add-app-rule').addEventListener('click',()=>{rulesNode.append(buildApplicationRule());dirty=true;});
-  document.querySelector('#apply-daily-window').addEventListener('click',()=>{
+  const updateScheduleSummary=()=>{
+    const summary=document.querySelector('#schedule-hours-summary');
+    if(!summary)return;
+    const checked=policyForm.querySelectorAll('[data-day][data-slot]:checked').length;
+    const hours=(checked*0.5).toFixed(checked%2?1:0);
+    summary.textContent=`Tổng: ${hours} giờ/tuần (${checked}/336 ô)`;
+  };
+  const applyWindowToDays=(days)=>{
     dirty=true;
     const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
     const start=minutes(policyForm.elements.allowed_start.value),end=minutes(policyForm.elements.allowed_end.value);
-    policyForm.querySelectorAll('[data-day][data-slot]').forEach(box=>{const value=Number(box.dataset.slot)*30;box.checked=start<=end?start<=value&&value<end:value>=start||value<end;});
-  });
+    policyForm.querySelectorAll('[data-day][data-slot]').forEach(box=>{
+      if(!days.includes(Number(box.dataset.day)))return;
+      const value=Number(box.dataset.slot)*30;
+      box.checked=start<=end?start<=value&&value<end:value>=start||value<end;
+    });
+    updateScheduleSummary();
+  };
+  document.querySelector('#apply-daily-window').addEventListener('click',()=>applyWindowToDays([0,1,2,3,4,5,6]));
+  policyForm.querySelectorAll('[data-schedule-preset]').forEach(button=>button.addEventListener('click',()=>{
+    const mode=button.dataset.schedulePreset;
+    if(mode==='weekdays')applyWindowToDays([0,1,2,3,4]);
+    else if(mode==='weekend')applyWindowToDays([5,6]);
+    else if(mode==='clear'){dirty=true;policyForm.querySelectorAll('[data-day][data-slot]').forEach(box=>{box.checked=false;});updateScheduleSummary();}
+  }));
+  const AGE_PRESETS={
+    '6-9':{label:'6–9 tuổi (Tiểu học)',daily:60,weekend:90,warning:10,start:'08:00',end:'20:00',safe_search:true,categories:{education:'allow',entertainment:'allow',social:'block',games:'block',age_inappropriate:'block',unclassified:'block'}},
+    '10-12':{label:'10–12 tuổi (Chuyển cấp)',daily:120,weekend:150,warning:15,start:'07:00',end:'21:00',safe_search:true,categories:{education:'allow',entertainment:'allow',social:'block',games:'block',age_inappropriate:'block',unclassified:'allow'}},
+    '13-17':{label:'13–17 tuổi (Trung học)',daily:180,weekend:240,warning:15,start:'06:30',end:'22:00',safe_search:true,categories:{education:'allow',entertainment:'allow',social:'allow',games:'allow',age_inappropriate:'block',unclassified:'allow'}},
+  };
+  policyForm.querySelectorAll('[data-age-preset]').forEach(button=>button.addEventListener('click',()=>{
+    const preset=AGE_PRESETS[button.dataset.agePreset];
+    if(!preset)return;
+    for(const [field,val] of [['daily_limit_minutes',preset.daily],['weekend_limit_minutes',preset.weekend],['warning_minutes',preset.warning],['allowed_start',preset.start],['allowed_end',preset.end]]){
+      policyForm.elements[field].value=String(val);
+      policyForm.elements[field].dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    policyForm.elements.safe_search.checked=preset.safe_search;
+    policyForm.querySelectorAll('[data-category]').forEach(select=>{if(select.dataset.category in preset.categories)select.value=preset.categories[select.dataset.category];});
+    applyWindowToDays([0,1,2,3,4,5,6]);
+    statusNode.textContent=`Đã điền gợi ý ${preset.label}. Hãy kiểm tra rồi bấm "Lưu chính sách" để áp dụng.`;
+    toast(`Đã điền mẫu ${preset.label}`);
+  }));
+  policyForm.addEventListener('change',updateScheduleSummary);
+  document.addEventListener('ogk:policy-loaded',updateScheduleSummary);
+  updateScheduleSummary();
   policyForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if(saving)return;

@@ -1,3 +1,25 @@
 {% extends 'base.html' %}
-{% block content %}<section class="panel"><h1>Quản trị vận hành</h1><p>Chỉ xem thống kê vận hành tổng hợp, không xem tên hồ sơ hoặc hoạt động của trẻ.</p><ul><li>Thiết bị đã khai báo: {{ device_count }}</li><li>Có heartbeat trong hai phút: {{ online_count }}</li><li>Đang chờ xác nhận xóa cache: {{ pending_deletions }}</li></ul></section>
-<section class="panel"><h2>Đổi mật khẩu quản trị</h2><form method="post" id="change-password"><label>Mật khẩu hiện tại<input name="current_password" type="password" autocomplete="current-password" required></label><label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><button type="submit">Đổi mật khẩu và đăng xuất</button><p id="password-message" role="status"></p></form></section>{% endblock %}
+{% block title %}Quản trị vận hành — OGK{% endblock %}
+{% block content %}
+<section class="hero compact">
+  <div>
+    <span class="eyebrow">{{ icon('shield') }} Phạm vi tối thiểu dữ liệu</span>
+    <h1>Quản trị vận hành hệ thống</h1>
+    <p>Chỉ hiển thị số liệu vận hành tổng hợp, hoàn toàn không đọc tên hồ sơ, nhật ký hay hoạt động của trẻ.</p>
+  </div>
+</section>
+<section class="stats-grid" aria-label="Số liệu vận hành tổng hợp">
+  <article class="stat-card accent-green"><span>Thiết bị đã khai báo</span><strong>{{ device_count }}</strong><small>Tổng số thiết bị trong hệ thống</small></article>
+  <article class="stat-card accent-gold"><span>Đang hoạt động</span><strong>{{ online_count }}</strong><small>Có heartbeat trong 2 phút gần nhất</small></article>
+  <article class="stat-card accent-purple"><span>Chờ xác nhận xóa cache</span><strong>{{ pending_deletions }}</strong><small>Yêu cầu dọn cache đang chờ Agent ACK</small></article>
+</section>
+<section class="panel" style="max-width:560px">
+  <div class="panel-heading"><div><span class="eyebrow">Bảo mật tài khoản</span><h2>Đổi mật khẩu quản trị</h2></div></div>
+  <form method="post" id="change-password">
+    <label>Mật khẩu hiện tại<input name="current_password" type="password" autocomplete="current-password" required></label>
+    <label>Mật khẩu mới<input name="new_password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+    <button type="submit" class="button primary">Đổi mật khẩu và đăng xuất</button>
+    <p id="password-message" class="form-status" role="status"></p>
+  </form>
+</section>
+{% endblock %}

@@ -15,8 +15,13 @@
     <h2 id="login-title">Chào mừng trở lại!</h2>
     <p>Chọn góc nhìn của bạn để bắt đầu nhé.</p>
     <form method="post" id="login-form">
-      <label for="login-role">Đăng nhập với vai trò</label>
-      <select name="role" id="login-role"><option value="parent">Phụ huynh</option><option value="child">Trẻ</option><option value="admin">Quản trị vận hành</option></select>
+      <div class="login-role-tabs" role="tablist" aria-label="Chọn nhanh vai trò đăng nhập">
+        <button type="button" role="tab" class="is-active" aria-selected="true" data-login-role-tab="parent">Phụ huynh</button>
+        <button type="button" role="tab" aria-selected="false" data-login-role-tab="child">Trẻ</button>
+        <button type="button" role="tab" aria-selected="false" data-login-role-tab="admin">Vận hành</button>
+      </div>
+      <label for="login-role" class="sr-only">Đăng nhập với vai trò</label>
+      <select name="role" id="login-role" hidden><option value="parent">Phụ huynh</option><option value="child">Trẻ</option><option value="admin">Quản trị vận hành</option></select>
       <div id="email-field"><label for="login-email">Email</label><input id="login-email" type="email" name="email" autocomplete="username" placeholder="parent@ogk.local" required></div>
       <div id="child-field" hidden><label for="login-child-id">Mã hồ sơ trẻ</label><input id="login-child-id" type="number" name="child_id" min="1" value="1" disabled><small>Mã hồ sơ do phụ huynh cung cấp.</small></div>
       <label for="login-password">Mật khẩu / PIN</label>
@@ -26,7 +31,7 @@
       <p id="login-message" class="form-status" role="status" aria-live="polite"></p>
     </form>
     <div class="auth-links" data-parent-login-links><p>Chưa có tài khoản? <a href="/register">Đăng ký phụ huynh</a></p><a href="/forgot-password">Quên mật khẩu?</a></div><p class="signup-note" data-child-login-help hidden>Con dùng mã hồ sơ và PIN do phụ huynh cấp. Nếu quên PIN, nhờ phụ huynh cấp lại nhé.</p>
-    <p class="login-safety">{{ icon('shield') }} Nhập sai có thể thử lại ngay. Nếu quên thông tin, hãy dùng chức năng khôi phục.</p>
+    <p class="login-safety">{{ icon('shield') }} Sau 5 lần nhập sai trong 15 phút, đăng nhập sẽ tạm khóa 15 phút để bảo vệ tài khoản. Nếu quên thông tin, hãy dùng chức năng khôi phục.</p>
   </section>
 </div>
 {% endblock %}

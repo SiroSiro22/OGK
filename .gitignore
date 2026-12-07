@@ -13,10 +13,16 @@ __pycache__/
 htmlcov/
 .env
 agent/cache/
+Agent/cache/
 .local/
 *.key.dpapi
 *.key
 *.pem
 *.pfx
 *.p12
+.DS_Store
+Thumbs.db
+*.log
+# Raw lecture photos kept locally outside version control
+1791988507*.jpg
 

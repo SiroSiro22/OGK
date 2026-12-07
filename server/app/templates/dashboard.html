@@ -1,23 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Tổng quan phụ huynh — OGK{% endblock %}
 {% block content %}
-<section class="panel family-panel" id="family-panel" data-selected-child="{{ child.id }}"><h2>{{ icon('heart') }} Các bạn nhỏ trong gia đình</h2><div id="family-cards" class="family-cards"></div><p id="family-status" role="status">Đang cập nhật trạng thái…</p></section>
-{% include 'device-picker.html' %}
-{% include 'setup-guide.html' %}
-<section class="hero compact" id="overview-section">
+<section class="hero compact" id="overview-section" data-tab-group="overview">
   <div>
     <span class="eyebrow">Góc nhìn phụ huynh</span>
-    <h1><span data-child-avatar>{{ avatar_icons.get(child.avatar,'🐱') }}</span> Tổng quan — {{ child.name }}</h1>
+    <h1><span data-child-avatar class="hero-avatar-badge">{{ avatar_img(child.avatar, 'lg') }}</span> Tổng quan — {{ child.name }}</h1>
     <p>{{ child.age }} tuổi · {{ device.name }} ·
       <span class="status-dot {{ 'online' if device_online else '' }}"></span>
       <span data-device-presence="{{ device.id }}">{{ device_presence.text if device_presence is defined else 'Đang cập nhật trạng thái' }}</span>
     </p>
   </div>
-  <a class="button secondary" href="/child-view/{{ child.id }}">Mở giao diện của trẻ</a>
-  <a class="button secondary" href="/api/children/{{ child.id }}/export">Xuất báo cáo JSON</a>
+  <div class="hero-cta-group">
+    <a class="button primary" href="/child-view/{{ child.id }}">Mở giao diện của trẻ</a>
+    <a class="button secondary" href="/api/children/{{ child.id }}/export">Xuất JSON</a>
+  </div>
 </section>
 
-<section class="stats-grid" aria-label="Tóm tắt hôm nay">
+<section class="stats-grid" aria-label="Tóm tắt hôm nay" data-tab-group="overview">
   {% include 'countdown.html' %}
   <article class="stat-card accent-green">
     <span>Thời gian đã dùng</span><strong data-live-used>{{ used_minutes }} phút</strong>
@@ -33,12 +32,12 @@
   </article>
 </section>
 
-<section class="content-grid two-thirds">
+<section class="content-grid two-thirds" id="overview-charts-grid" data-tab-group="overview">
   <article class="panel">
-    <div class="panel-heading"><div><span class="eyebrow">7 ngày gần nhất</span><h2>Thời gian dùng máy</h2></div></div>
+    <div class="panel-heading"><div><span class="eyebrow">7 ngày gần nhất</span><h2>Thời gian dùng máy trong tuần</h2></div><span class="pill">T7 · CN tô vàng</span></div>
     <div class="bar-chart" aria-label="Biểu đồ thời gian dùng máy theo ngày">
       {% for value in usage_by_day %}
-      <div class="bar-column">
+      <div class="bar-column" title="{{ day_labels[loop.index0] }}: {{ value }} phút">
         <span class="bar-value">{{ value }}p</span>
         <div class="bar-track"><div class="bar-fill" style="height: {{ (value / max_usage * 100) | round }}%"></div></div>
         <small>{{ day_labels[loop.index0] }}</small>
@@ -48,73 +47,151 @@
   </article>
 
   <article class="panel">
-    <div class="panel-heading"><div><span class="eyebrow">Thiết bị</span><h2 id="agent-status-panel">Trạng thái Agent</h2></div></div>
+    <div class="panel-heading"><div><span class="eyebrow">Dữ liệu tối thiểu</span><h2>Sự kiện gần đây</h2></div></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Thời điểm (UTC+7)</th><th>Loại</th><th>Đối tượng</th><th>Thời lượng</th></tr></thead>
+      <tbody>{% for event in events %}<tr><td>{{ event.occurred_at | vn_time }}</td><td><span class="pill">{{ event.event_type | event_label }}</span></td><td>{{ event.subject or '—' }}</td><td>{{ (event.duration_sec / 60) | round }}p</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </article>
+</section>
+
+<section class="panel family-panel" id="family-panel" data-selected-child="{{ child.id }}" data-tab-group="overview"><h2>{{ icon('heart') }} Các bạn nhỏ trong gia đình</h2><div id="family-cards" class="family-cards"></div><p id="family-status" role="status">Đang cập nhật trạng thái…</p></section>
+
+<div data-tab-group="overview">{% include 'setup-guide.html' %}</div>
+
+<div data-tab-group="remote">
+  {% include 'device-picker.html' %}
+  <article class="panel" id="remote-agent-panel" style="margin-top:20px">
+    <div class="panel-heading"><div><span class="eyebrow">Thiết bị & Điều khiển từ xa</span><h2 id="agent-status-panel">Trạng thái Agent</h2></div><span class="pill {{ 'approved' if device_online else '' }}">{{ 'Đang trực tuyến' if device_online else 'Ngoại tuyến' }}</span></div>
     <dl class="detail-list">
       <div><dt>Mã thiết bị</dt><dd>{{ device.id }}</dd></div>
       <div><dt>Hoạt động</dt><dd data-device-presence="{{ device.id }}">{{ device_presence.text if device_presence is defined else 'Đang cập nhật trạng thái' }}</dd></div>
       <div><dt>Chế độ</dt><dd>Minh bạch, không chụp màn hình</dd></div>
     </dl>
     <p>Ghép lại sẽ thay token cũ. Chỉ tạo mã khi bạn đồng ý ghép Agent trên máy lab này.</p>
-    <button type="button" data-device-action="pair-code" data-device-id="{{ device.id }}">Đồng ý và tạo mã ghép</button>
-    <button type="button" data-device-action="revoke" data-device-id="{{ device.id }}">Thu hồi thiết bị</button>
+    <div class="hero-cta-group">
+      <button type="button" class="button primary" data-device-action="pair-code" data-device-id="{{ device.id }}">Đồng ý và tạo mã ghép</button>
+      <button type="button" class="button secondary" data-device-action="revoke" data-device-id="{{ device.id }}">Thu hồi thiết bị</button>
+    </div>
     <p id="device-result" role="status"></p>
+    <div id="pair-command-box" class="pair-command-box" hidden>
+      <div class="pair-command-row"><code id="pair-code-value"></code><button type="button" class="button secondary small" id="copy-pair-code">Sao chép mã</button></div>
+      <div class="pair-command-row"><code id="pair-ps-command"></code><button type="button" class="button secondary small" id="copy-pair-command">Sao chép lệnh</button></div>
+    </div>
+    <hr style="border:0;border-top:1px solid var(--border-soft);margin:18px 0">
     <label>Lý do điều khiển thiết bị<input id="command-reason" minlength="3" maxlength="250" placeholder="Ví dụ: đến giờ nghỉ ngơi"></label>
-    <button type="button" data-device-command="lock" data-device-id="{{ device.id }}">Yêu cầu khóa</button>
-    <button type="button" data-device-command="unlock" data-device-id="{{ device.id }}">Gỡ khóa thủ công</button>
-    <button type="button" data-device-command="add_time" data-device-id="{{ device.id }}">Cộng đúng 15 phút</button>
+    <div class="hero-cta-group">
+      <button type="button" class="button deny" data-device-command="lock" data-device-id="{{ device.id }}">Yêu cầu khóa</button>
+      <button type="button" class="button secondary" data-device-command="unlock" data-device-id="{{ device.id }}">Gỡ khóa thủ công</button>
+      <button type="button" class="button approve" data-device-command="add_time" data-device-id="{{ device.id }}">Cộng đúng 15 phút</button>
+    </div>
     <p id="command-status" role="status"></p><ul id="command-history" data-device-id="{{ device.id }}"></ul>
   </article>
-</section>
+</div>
 
-<section class="content-grid equal">
-  <article class="panel" id="policy-panel">
-    <div class="panel-heading"><div><span class="eyebrow">Chính sách</span><h2>Ứng dụng và khung giờ</h2></div></div>
-    <form method="post" id="policy-form" data-child-id="{{ child.id }}" data-version="{{ policy.version }}">
+<section class="panel" id="policy-panel" data-tab-group="policy">
+  <div class="panel-heading"><div><span class="eyebrow">Chính sách bảo vệ minh bạch</span><h2>Ứng dụng, khung giờ & Lọc web</h2></div><span class="pill">Phiên bản v{{ policy.version }}</span></div>
+  <form method="post" id="policy-form" data-child-id="{{ child.id }}" data-version="{{ policy.version }}">
+    <div class="age-presets" role="group" aria-label="Gợi ý chính sách theo độ tuổi">
+      <span class="age-presets-label">Hồ sơ gợi ý theo độ tuổi:</span>
+      <button type="button" class="button secondary small" data-age-preset="6-9">6–9 tuổi (Tiểu học)</button>
+      <button type="button" class="button secondary small" data-age-preset="10-12">10–12 tuổi (Chuyển cấp)</button>
+      <button type="button" class="button secondary small" data-age-preset="13-17">13–17 tuổi (Trung học)</button>
+    </div>
+
+    <div class="policy-subtabs" role="tablist" aria-label="Phân mục chính sách">
+      <button type="button" class="policy-subtab is-active" data-policy-tab="time" aria-selected="true">⏱ Thời gian & Lịch tuần</button>
+      <button type="button" class="policy-subtab" data-policy-tab="apps" aria-selected="false">🧩 Ứng dụng & Ngân sách</button>
+      <button type="button" class="policy-subtab" data-policy-tab="web" aria-selected="false">🌐 Lọc Web & SafeSearch</button>
+    </div>
+
+    <div class="policy-pane" data-policy-pane="time">
       <div class="form-row">
         <label>Ngày thường (phút)<input name="daily_limit_minutes" type="number" min="1" max="1440" value="{{ policy.daily_limit_minutes }}" required></label>
         <label>Cuối tuần (phút)<input name="weekend_limit_minutes" type="number" min="1" max="1440" value="{{ policy.weekend_limit_minutes }}" required></label>
         <label>Cảnh báo trước (phút)<input name="warning_minutes" type="number" min="1" max="120" value="{{ policy.warning_minutes }}" required></label>
       </div>
-      <details><summary>Lịch tuần 7 ngày (giờ Việt Nam)</summary><p>Ô được chọn là được phép dùng. Mỗi ô tương ứng 30 phút. Lịch tuần được ưu tiên hơn giờ bắt đầu/kết thúc.</p><button type="button" id="apply-daily-window">Áp giờ từ/đến cho cả tuần</button><div class="table-wrap" style="max-height:360px;overflow:auto"><table><thead><tr><th>Giờ</th>{% for name in ['T2','T3','T4','T5','T6','T7','CN'] %}<th>{{ name }}</th>{% endfor %}</tr></thead><tbody>{% for slot in range(48) %}<tr><th>{{ '%02d:%02d'|format(slot//2, (slot%2)*30) }}</th>{% for day in range(7) %}<td><input type="checkbox" data-day="{{ day }}" data-slot="{{ slot }}" aria-label="Ngày {{ day+1 }} ô {{ slot }}" {% if policy.weekly_slots[day][slot] %}checked{% endif %}></td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
       <div class="form-row">
         <label>Được dùng từ<input name="allowed_start" type="time" value="{{ policy.allowed_start }}" required></label>
         <label>Đến<input name="allowed_end" type="time" value="{{ policy.allowed_end }}" required></label>
       </div>
+      <details open>
+        <summary>Lịch tuần 7 ngày — kéo chuột để tô giờ (UTC+7)</summary>
+        <div class="heatmap-legend">
+          <span><i class="heatmap-swatch on"></i> Được phép dùng</span>
+          <span><i class="heatmap-swatch"></i> Ngoài khung giờ</span>
+          <span>Mẹo: Nhấn giữ và kéo chuột qua các ô để tô nhanh.</span>
+        </div>
+        <div class="schedule-toolbar">
+          <button type="button" id="apply-daily-window">Áp giờ từ/đến cho cả tuần</button>
+          <button type="button" class="button secondary small" data-schedule-preset="weekdays">Áp T2–T6</button>
+          <button type="button" class="button secondary small" data-schedule-preset="weekend">Áp T7–CN</button>
+          <button type="button" class="button secondary small" data-schedule-preset="clear">Bỏ chọn hết</button>
+          <span id="schedule-hours-summary" class="pill" aria-live="polite"></span>
+        </div>
+        <div class="schedule-heatmap-wrap table-wrap">
+          <table class="schedule-heatmap-table">
+            <thead><tr><th>Giờ</th>{% for name in ['T2','T3','T4','T5','T6','T7','CN'] %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for slot in range(48) %}<tr><th>{{ '%02d:%02d'|format(slot//2, (slot%2)*30) }}</th>{% for day in range(7) %}<td><input type="checkbox" data-day="{{ day }}" data-slot="{{ slot }}" aria-label="Ngày {{ day+1 }} ô {{ slot }}" title="{{ ['T2','T3','T4','T5','T6','T7','CN'][day] }} · {{ '%02d:%02d'|format(slot//2, (slot%2)*30) }}" {% if policy.weekly_slots[day][slot] %}checked{% endif %}></td>{% endfor %}</tr>{% endfor %}</tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <div class="policy-pane" data-policy-pane="apps" data-pane-hidden="true">
       <label>Ứng dụng bị giới hạn <small>Mỗi dòng một process name</small>
         <textarea name="blocked_apps" rows="3">{{ policy.blocked_apps | join('\n') }}</textarea>
       </label>
       <fieldset><legend>Luật ứng dụng theo SHA-256</legend><p>Nhận diện theo nội dung file, kể cả khi đổi tên. Luật cho phép cùng hash được ưu tiên.</p><div id="app-rules">{% for rule in policy.application_rules %}<div class="app-rule"><label>Tên ứng dụng<input data-field="name" value="{{ rule.name }}" maxlength="128" required></label><label>SHA-256<input data-field="sha256" value="{{ rule.sha256 }}" pattern="[a-fA-F0-9]{64}" maxlength="64" required></label><label>Hành động<select data-field="action"><option value="block" {% if rule.action=='block' %}selected{% endif %}>Hạn chế</option><option value="allow" {% if rule.action=='allow' %}selected{% endif %}>Cho phép</option></select></label><label>Nhóm ứng dụng<select data-field="group">{% for group,label in app_groups.items() %}<option value="{{ group }}" {% if rule.get('group','unclassified')==group %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><label>Lý do<input data-field="reason" value="{{ rule.reason }}" minlength="3" maxlength="250" required></label><button type="button" class="remove-app-rule">Xóa luật</button></div>{% endfor %}</div><button type="button" id="add-app-rule">Thêm luật ứng dụng</button></fieldset>
-      <label>Tên miền bị giới hạn <small>Chỉ hostname, không nhập URL đầy đủ</small>
-        <textarea name="blocked_domains" rows="3">{{ policy.blocked_domains | join('\n') }}</textarea>
-      </label>
-      <label>Tên miền luôn được phép
-        <textarea name="safe_domains" rows="3">{{ policy.safe_domains | join('\n') }}</textarea>
-        <small>Muốn chặn lại miền đã duyệt, bỏ miền khỏi danh sách cho phép rồi thêm vào danh sách chặn. Ngoại lệ cho phép áp cả miền con.</small>
-      </label>
-      <button class="button primary" type="submit">Lưu chính sách</button>
-      <p>Miễn chặn cố định do operator lab đặt: {{ policy.permanent_safe_domains | join(', ') }}. Dashboard không gỡ các miền này.</p>
-      <label><input type="checkbox" name="safe_search" {% if policy.safe_search %}checked{% endif %}>Bật SafeSearch cho Google/YouTube</label>
-      <details><summary>Chính sách sáu nhóm miền</summary>{% for key,label in [('education','Giáo dục'),('entertainment','Giải trí'),('social','Mạng xã hội'),('games','Trò chơi'),('age_inappropriate','Không phù hợp lứa tuổi'),('unclassified','Chưa phân loại')] %}<label>{{ label }}<select data-category="{{ key }}"><option value="allow" {% if policy.category_actions.get(key,'allow')=='allow' %}selected{% endif %}>Cho phép</option><option value="block" {% if policy.category_actions.get(key)=='block' %}selected{% endif %}>Hạn chế</option></select></label>{% endfor %}</details>
-<details><summary>Ngân sách theo nhóm ứng dụng</summary><p>Để trống để không giới hạn riêng. Vẫn theo quota/lịch chung; gán nhóm cho từng rule SHA-256. Chọn hành động Cho phép để ứng dụng chạy tới hết ngân sách; rule Hạn chế vẫn chặn ngay.</p><div class="budget-input-grid">{% for group,label in app_groups.items() %}<label>{{ label }} (phút/ngày)<input type="number" min="1" max="1440" data-group-limit="{{ group }}" value="{{ (policy.application_budgets|default({})).get(group) or '' }}" placeholder="Không giới hạn riêng"></label>{% endfor %}</div></details>
-      <p class="form-status" id="policy-status"></p>
-    </form>
-  </article>
+      <details open style="margin-top:16px"><summary>Ngân sách theo nhóm ứng dụng</summary><p>Để trống để không giới hạn riêng. Vẫn theo quota/lịch chung; gán nhóm cho từng rule SHA-256. Chọn hành động Cho phép để ứng dụng chạy tới hết ngân sách; rule Hạn chế vẫn chặn ngay.</p><div class="budget-input-grid">{% for group,label in app_groups.items() %}<label>{{ label }} (phút/ngày)<input type="number" min="1" max="1440" data-group-limit="{{ group }}" value="{{ (policy.application_budgets|default({})).get(group) or '' }}" placeholder="Không giới hạn riêng"></label>{% endfor %}</div></details>
+    </div>
 
-  <article class="panel" id="requests-panel">
-    <div class="panel-heading"><div><span class="eyebrow">Đối thoại</span><h2>Yêu cầu từ trẻ</h2></div></div>
-    {% include 'request-list.html' %}
-  </article>
+    <div class="policy-pane" data-policy-pane="web" data-pane-hidden="true">
+      <div class="category-visual-list" data-category-visuals>
+        {% for key,label,desc in [
+          ('age_inappropriate','Nội dung không phù hợp lứa tuổi','Trang người lớn, cờ bạc hoặc bạo lực.'),
+          ('social','Mạng xã hội','Các nền tảng mạng xã hội và video ngắn.'),
+          ('games','Trò chơi trực tuyến','Cổng game trình duyệt và tải trò chơi.'),
+          ('entertainment','Giải trí','Nghe nhạc, xem phim và giải trí lành mạnh.'),
+          ('education','Giáo dục & học liệu','Cổng học tập, tài liệu và thư viện trực tuyến.'),
+          ('unclassified','Chưa phân loại','Tên miền chưa thuộc danh mục cụ thể.')
+        ] %}
+        <div class="category-visual-row" data-cat-row="{{ key }}">
+          <div class="category-visual-info"><strong>{{ label }}</strong><small>{{ desc }}</small></div>
+          <div class="category-seg" role="group" aria-label="{{ label }}">
+            <button type="button" data-choice="block" class="{{ 'is-selected' if policy.category_actions.get(key)=='block' else '' }}">Chặn</button>
+            <button type="button" data-choice="allow" class="{{ 'is-selected' if policy.category_actions.get(key,'allow')=='allow' else '' }}">Cho phép</button>
+          </div>
+          <select data-category="{{ key }}" hidden aria-hidden="true"><option value="allow" {% if policy.category_actions.get(key,'allow')=='allow' %}selected{% endif %}>Cho phép</option><option value="block" {% if policy.category_actions.get(key)=='block' %}selected{% endif %}>Hạn chế</option></select>
+        </div>
+        {% endfor %}
+      </div>
+
+      <label class="safesearch-card">
+        <span><strong>SafeSearch & YouTube Hạn chế</strong><small>Ánh xạ DNS SafeSearch cho Google và chế độ hạn chế trên YouTube.</small></span>
+        <input type="checkbox" name="safe_search" {% if policy.safe_search %}checked{% endif %}>
+      </label>
+
+      <div class="form-row">
+        <label>Tên miền bị giới hạn <small>Chỉ hostname, không nhập URL đầy đủ</small>
+          <textarea name="blocked_domains" rows="4">{{ policy.blocked_domains | join('\n') }}</textarea>
+        </label>
+        <label>Tên miền luôn được phép <small>Ưu tiên trước luật chặn, áp cả miền con</small>
+          <textarea name="safe_domains" rows="4">{{ policy.safe_domains | join('\n') }}</textarea>
+        </label>
+      </div>
+      <p class="muted" style="font-size:12.5px">🛡️ Miễn chặn cố định do operator lab đặt: <strong>{{ policy.permanent_safe_domains | join(', ') }}</strong>. Dashboard không gỡ các miền này.</p>
+    </div>
+
+    <div class="policy-sticky-bar">
+      <button class="button primary" type="submit">Lưu chính sách</button>
+      <p class="form-status" id="policy-status" style="margin:0"></p>
+    </div>
+  </form>
 </section>
 
-<section class="content-grid">
-  <article class="panel">
-    <div class="panel-heading"><div><span class="eyebrow">Dữ liệu tối thiểu</span><h2>Sự kiện gần đây</h2></div></div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Thời điểm</th><th>Loại</th><th>Đối tượng</th><th>Thời lượng</th></tr></thead>
-      <tbody>{% for event in events %}<tr><td>{{ event.occurred_at.strftime('%d/%m %H:%M') }}</td><td>{{ event.event_type }}</td><td>{{ event.subject }}</td><td>{{ (event.duration_sec / 60) | round }}p</td></tr>{% endfor %}</tbody>
-    </table></div>
-  </article>
-
+<section class="panel" id="requests-panel" data-tab-group="requests">
+  <div class="panel-heading"><div><span class="eyebrow">Đối thoại thay vì cấm đoán</span><h2>Yêu cầu từ trẻ</h2></div></div>
+  {% include 'request-list.html' %}
 </section>
 {% endblock %}
-

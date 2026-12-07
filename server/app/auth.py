@@ -94,9 +94,9 @@ def install_auth(app, templates):
                         return JSONResponse({"detail":"Cần đăng nhập"}, status_code=401)
                     return RedirectResponse("/login", status_code=303)
                 if session.role == "child":
-                    match = re.fullmatch(r"/child-view/(\d+)|/api/children/(\d+)/(requests|report|time-status|tasks|audit|budgets)", path)
+                    match = re.fullmatch(r"/child-view/(\d+)|/api/children/(\d+)/(requests|report|report\.csv|time-status|tasks|audit|budgets)", path)
                     allowed = bool(match and int(match.group(1) or match.group(2)) == session.child_id)
-                    if match and match.group(3) in ('report','time-status','audit','budgets') and request.method!='GET': allowed=False
+                    if match and match.group(3) in ('report','report.csv','time-status','audit','budgets') and request.method!='GET': allowed=False
                     task_match=re.fullmatch(r'/api/children/(\d+)/tasks/(\d+)',path)
                     if task_match and int(task_match.group(1))==session.child_id and request.method=='POST':allowed=True
                     if path != "/auth/logout" and not allowed:
@@ -146,9 +146,20 @@ def install_auth(app, templates):
         if len(identity) > 254 or len(password) > 128:
             return JSONResponse({"detail":"Dữ liệu quá dài"}, status_code=422)
         now = utc_now()
+        client_host = request.client.host if request.client else "unknown"
+        lock_keys = (digest("account:" + identity), digest("ip:" + client_host))
         with factory() as db:
             from .request_workflow import begin_write
             begin_write(db)
+            attempts = [db.get(LoginAttempt, key) for key in lock_keys]
+            active_locks = [a.locked_until for a in attempts if a and a.locked_until and a.locked_until > now]
+            if active_locks:
+                retry_after = max(1, int((max(active_locks) - now).total_seconds()))
+                return JSONResponse(
+                    {"detail": "Tài khoản hoặc thiết bị tạm khóa đăng nhập 15 phút sau 5 lần nhập sai. Vui lòng thử lại sau."},
+                    status_code=429,
+                    headers={"Retry-After": str(retry_after)},
+                )
             account = db.get(LoginAccount, identity)
             role_valid=(role=='admin' and identity=='admin@ogk.local') or (role=='parent' and db.get(ParentProfile,identity) is not None and identity!='admin@ogk.local') or child
             credential_valid=verify(password,account.password_hash if account else unknown_account_hash)
@@ -156,7 +167,22 @@ def install_auth(app, templates):
                 from .totp import login_totp
                 credential_valid=login_totp(db.get(ParentProfile,identity),str(data.get('totp_code','')),now)
             if not role_valid or not account or not credential_valid:
+                for key, attempt in zip(lock_keys, attempts):
+                    if attempt is None:
+                        attempt = LoginAttempt(key=key, failures=0, started_at=now)
+                        db.add(attempt)
+                    if now - attempt.started_at >= timedelta(minutes=15) or (attempt.locked_until and attempt.locked_until <= now):
+                        attempt.failures = 0
+                        attempt.started_at = now
+                        attempt.locked_until = None
+                    attempt.failures += 1
+                    if attempt.failures >= 5:
+                        attempt.locked_until = now + timedelta(minutes=15)
+                db.commit()
                 return JSONResponse({"detail":"Thông tin đăng nhập không đúng"}, status_code=401)
+            for attempt in attempts:
+                if attempt is not None:
+                    db.delete(attempt)
             raw = secrets.token_urlsafe(32)
             db.execute(delete(WebSession).where(WebSession.expires_at <= now))
             previous = request.cookies.get("ogk_session")

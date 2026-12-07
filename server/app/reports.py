@@ -1,9 +1,19 @@
 """One report/audit source for parents and children, with bounded ranges/pagination."""
+import csv
+import io
 import json
 from datetime import timedelta
 from fastapi import Depends,Query,HTTPException
+from fastapi.responses import Response
 from sqlalchemy import select,func,or_,and_
 from .models import UsageEvent,AuditLog,Policy,Device,ChildRequest,FamilyTask,utc_now
+
+
+def _csv_safe(value):
+    text = str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
 
 
 def install_reports(app,get_db,get_child):
@@ -31,6 +41,30 @@ def install_reports(app,get_db,get_child):
             weeks[key]['to']=date.isoformat();weeks[key]['duration_sec']+=seconds
             days.append({'date':date.isoformat(),'duration_sec':seconds})
         return {'timezone':'UTC+07:00','period_days':period_days,'days':days,'weeks':list(weeks.values()),'total_seconds':sum(daily),'top_apps':[{'name':name,'duration_sec':seconds} for name,seconds in sorted(apps.items(),key=lambda item:item[1],reverse=True)[:10]],'top_domains':[{'name':name,'observations':count} for name,count in sorted(domains.items(),key=lambda item:item[1],reverse=True)[:10]],'blocked_observations':blocked}
+
+    @app.get('/api/children/{child_id}/report.csv')
+    def report_csv(child_id:int,period_days:int=Query(7),db=Depends(get_db)):
+        data=report(child_id,period_days,db)
+        buf=io.StringIO()
+        writer=csv.writer(buf)
+        writer.writerow(['Mục','Đối tượng / Ngày','Giá trị','Đơn vị'])
+        writer.writerow(['Tổng quan',f'{data["period_days"]} ngày (UTC+07:00)',data['total_seconds']//60,'phút'])
+        writer.writerow(['Tổng quan','Số lượt hạn chế',data['blocked_observations'],'lượt'])
+        for day in data['days']:
+            writer.writerow(['Theo ngày',_csv_safe(day['date']),day['duration_sec']//60,'phút'])
+        for item in data['top_apps']:
+            writer.writerow(['Top ứng dụng',_csv_safe(item['name']),item['duration_sec']//60,'phút'])
+        for item in data['top_domains']:
+            writer.writerow(['Top tên miền',_csv_safe(item['name']),item['observations'],'lượt'])
+        content='\ufeff'+buf.getvalue()
+        return Response(
+            content=content.encode('utf-8'),
+            media_type='text/csv; charset=utf-8',
+            headers={
+                'Content-Disposition':f'attachment; filename="ogk-report-{child_id}-{period_days}days.csv"',
+                'Cache-Control':'no-store',
+            },
+        )
 
     @app.get('/api/children/{child_id}/audit')
     def child_audit(child_id:int,limit:int=Query(20,ge=1,le=50),offset:int=Query(0,ge=0),db=Depends(get_db)):

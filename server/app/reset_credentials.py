@@ -4,8 +4,8 @@ import getpass
 import re
 from sqlalchemy import delete
 from .database import make_session_factory
-from .auth import password_hash
-from .models import LoginAccount,WebSession,AuditLog,ParentProfile
+from .auth import password_hash,digest
+from .models import LoginAccount,LoginAttempt,WebSession,AuditLog,ParentProfile
 
 
 def reset(factory,identity,password):
@@ -30,6 +30,7 @@ def reset(factory,identity,password):
             profile.totp_secret=None;profile.totp_pending=None;profile.totp_pending_until=None;profile.totp_last_counter=-1
         if child:db.execute(delete(WebSession).where(WebSession.child_id==int(child.group(1))))
         else:db.execute(delete(WebSession).where(WebSession.identity==identity))
+        db.execute(delete(LoginAttempt).where(LoginAttempt.key==digest('account:'+identity)))
         from .audit import change
         change(db,actor='local-operator',owner=None if child else identity,action='credential_recovered',entity='child' if child else 'account',entity_id=child.group(1) if child else identity,old={'credential_revision':previous,**({'recovery_revision':previous_recovery,'totp_enabled':previous_totp} if profile else {})},new={'credential_revision':account.credential_revision,'sessions_revoked':True,**({'recovery_revision':profile.recovery_revision,'recovery_configured':False,'totp_enabled':False} if profile else {})})
         db.commit()

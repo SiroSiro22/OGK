@@ -22,10 +22,31 @@ from .request_workflow import request_payload
 from .family import AVATARS, presence
 
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.3.0"
 APP_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=str(APP_DIR / "templates"))
 TEMPLATES.env.globals['avatar_icons']=AVATARS
+EVENT_TYPE_LABELS = {
+    "app_usage": "Dùng ứng dụng",
+    "app_start": "Mở ứng dụng",
+    "app_stop": "Đóng ứng dụng",
+    "blocked_app": "Chặn ứng dụng",
+    "blocked_domain": "Chặn tên miền",
+    "domain_query": "Truy cập tên miền",
+    "override_granted": "Cộng giờ thưởng",
+    "policy_notice": "Thông báo luật",
+}
+CATEGORY_LABELS = {
+    "education": "Giáo dục & học liệu",
+    "entertainment": "Giải trí",
+    "social": "Mạng xã hội",
+    "games": "Trò chơi",
+    "age_inappropriate": "Không phù hợp lứa tuổi",
+    "unclassified": "Chưa phân loại",
+}
+TEMPLATES.env.globals["category_labels"] = CATEGORY_LABELS
+TEMPLATES.env.filters["vn_time"] = lambda dt: (dt + timedelta(hours=7)).strftime("%d/%m %H:%M") if dt else ""
+TEMPLATES.env.filters["event_label"] = lambda kind: EVENT_TYPE_LABELS.get(kind, kind)
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 
@@ -136,13 +157,17 @@ def seed_demo(db: Session) -> None:
     db.flush()
 
     now = utc_now()
+    local_now = now + timedelta(hours=7)
+    local_today_start_utc = local_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=7)
     demo_usage = [42, 55, 36, 61, 48, 70, 32]
     for days_ago, minutes in enumerate(reversed(demo_usage)):
+        day_start = local_today_start_utc - timedelta(days=days_ago)
+        event_time = min(now, day_start + timedelta(hours=12)) if days_ago == 0 else day_start + timedelta(hours=12)
         db.add(
             UsageEvent(
                 child_id=child.id,
                 device_id=device.id,
-                occurred_at=now - timedelta(days=days_ago, hours=1),
+                occurred_at=event_time,
                 event_type="app_usage",
                 subject="study-browser.exe" if days_ago % 2 else "python.exe",
                 duration_sec=minutes * 60,
@@ -510,8 +535,9 @@ def create_app(
         result['group_usage_day']=today_key()
         result['group_usage']=counters(db,device.child_id,today_key(),device.id)
         result['device_id'] = device.id
-        result['issued_at'] = utc_now().isoformat()+'Z'
-        result['valid_until'] = (utc_now()+timedelta(days=3)).isoformat()+'Z'
+        issued_now = utc_now()
+        result['issued_at'] = issued_now.isoformat()+'Z'
+        result['valid_until'] = (issued_now+timedelta(days=3)).isoformat()+'Z'
         canonical=json.dumps(result,sort_keys=True,separators=(',',':')).encode()
         from .device_tokens import policy_key
         signing=policy_key(db,device.id) if db.get(DeviceCredential,device.id) else x_device_token

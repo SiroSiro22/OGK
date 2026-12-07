@@ -2,10 +2,18 @@
 <aside class="buddy-widget" aria-label="Bạn đồng hành hoạt hình">
   <div class="buddy-stage" data-buddy-stage>
     <span class="buddy-spark spark-one">{{ icon('star') }}</span><span class="buddy-spark spark-two">{{ icon('heart') }}</span>
-    <div data-buddy="cat">{{ pet('cat') }}</div><div data-buddy="dog" hidden>{{ pet('dog') }}</div>
+    <div data-buddy="cat">{{ pet('cat') }}</div>
+    <div data-buddy="dog" hidden>{{ pet('dog') }}</div>
+    <div data-buddy="rabbit" hidden>{{ pet('rabbit') }}</div>
+    <div data-buddy="panda" hidden>{{ pet('panda') }}</div>
     <span class="buddy-name" data-buddy-name>Mèo Mây</span>
   </div>
-  <div class="buddy-choices" role="group" aria-label="Chọn bạn đồng hành"><button type="button" data-buddy-choice="cat" aria-pressed="true">Mèo Mây</button><button type="button" data-buddy-choice="dog" aria-pressed="false">Cún Nắng</button></div>
+  <div class="buddy-choices" role="group" aria-label="Chọn bạn đồng hành">
+    <button type="button" data-buddy-choice="cat" aria-pressed="true">Mèo Mây</button>
+    <button type="button" data-buddy-choice="dog" aria-pressed="false">Cún Nắng</button>
+    <button type="button" data-buddy-choice="rabbit" aria-pressed="false">Thỏ Bông</button>
+    <button type="button" data-buddy-choice="panda" aria-pressed="false">Gấu Trúc</button>
+  </div>
   <button type="button" class="buddy-hello" data-buddy-wave>{{ icon('paw') }} Chào bạn!</button>
   <p class="buddy-message" data-buddy-message aria-live="polite">Cùng học, cùng nghỉ, cùng vui nhé.</p>
 </aside>
